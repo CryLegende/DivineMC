@@ -595,6 +595,8 @@ public class DivineConfig {
         public static boolean hiddenBlockUpdatesEnabled = true;
         public static boolean stillVehicleSyncEnabled = true;
         public static boolean asyncPlayerDataWrites = true;
+        public static boolean clockSpeedSync = true;
+        public static int clockSpeedSyncOldClientResyncTicks = 4;
 
         // DAB settings
         public static boolean dabEnabled = false;
@@ -757,6 +759,14 @@ public class DivineConfig {
                 "When enabled, player files (.dat, advancements, stats) are compressed and written to disk on a background thread.",
                 "The data itself is still taken on the main thread at the same moment. A read of a player file waits for its",
                 "pending write, and the server writes everything still queued before it stops.");
+
+            clockSpeedSync = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.clock-speed-sync.enabled"), clockSpeedSync,
+                "When enabled, players get the speed of the world clocks (purpur daylight-cycle-ticks) and their client runs them,",
+                "instead of one packet per clock and per player every tick in each world where time advances. The clocks are sent",
+                "again when day turns to night and back, when a command or a plugin changes them, and when a player joins the world.");
+            clockSpeedSyncOldClientResyncTicks = getInt(ConfigCategory.PERFORMANCE.key("optimizations.clock-speed-sync.old-client-resync-ticks"), clockSpeedSyncOldClientResyncTicks,
+                "While a clock runs faster or slower than normal (purpur daylight-cycle-ticks other than 12000), the clock of the sky",
+                "is sent again every this many ticks: clients older than 26.1 (ViaBackwards) ignore the speed. 0 = never.");
         }
 
         private static void dab() {

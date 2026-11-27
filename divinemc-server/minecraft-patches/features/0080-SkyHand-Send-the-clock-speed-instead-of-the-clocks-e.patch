@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Fri, 27 Nov 2026 18:00:13 +0100
+Subject: [PATCH] SkyHand: Send the clock speed instead of the clocks every
+ tick
+
+
+diff --git a/net/minecraft/world/clock/ServerClockManager.java b/net/minecraft/world/clock/ServerClockManager.java
+index 27bb2fcec956ae57596fe1091c395a663eefd801..73bab357e7d018d0567c564b8514a0d38bd873ca 100644
+--- a/net/minecraft/world/clock/ServerClockManager.java
++++ b/net/minecraft/world/clock/ServerClockManager.java
+@@ -78,7 +78,18 @@ public class ServerClockManager extends SavedData implements ClockManager {
+                 clockInstance.rate *= incrementTicks;
+                 clockInstance.tick();
+                 clockInstance.rate = rate;
+-                this.broadcastUpdates(worldClockHolder, clockInstance);
++                // DivineMC start - SkyHand: Send the clock speed instead of the clocks every tick
++                if (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.clockSpeedSync) {
++                    clockInstance.skyhand$speed = 1.0F;
++                    this.broadcastUpdates(worldClockHolder, clockInstance);
++                } else if (clockInstance.skyhand$speed != incrementTicks) {
++                    clockInstance.skyhand$speed = incrementTicks;
++                    this.broadcastUpdates(worldClockHolder, clockInstance);
++                } else if (incrementTicks != 1.0F && this.skyhand$oldClientResync(worldClockHolder)) {
++                    // Clients older than 26.1 (through ViaBackwards) run the day time at the normal speed, whatever the clock speed: correct them
++                    this.broadcastUpdates(worldClockHolder, clockInstance);
++                }
++                // DivineMC end - SkyHand: Send the clock speed instead of the clocks every tick
+             }));
+             // Purpur end - Configurable daylight cycle
+             this.setDirty();
+@@ -199,11 +210,22 @@ public class ServerClockManager extends SavedData implements ClockManager {
+     ) {
+         if (player != null && player.level().dimensionType().defaultClock().filter(clock::equals).isPresent()) {
+             final boolean paused = !player.relativeTime || instance.paused || !this.advanceTime();
+-            return new ClockNetworkState(player.getPlayerTime(), instance.partialTick, paused ? 0.0F : instance.rate);
++            return new ClockNetworkState(player.getPlayerTime(), instance.partialTick, paused ? 0.0F : instance.rate * instance.skyhand$speed); // DivineMC - SkyHand: Send the clock speed instead of the clocks every tick
+         }
+         return instance.packNetworkState(this.advanceTime());
+     }
+ 
++    // DivineMC start - SkyHand: Send the clock speed instead of the clocks every tick
++    private boolean skyhand$oldClientResync(final Holder<WorldClock> clock) {
++        final int interval = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.clockSpeedSyncOldClientResyncTicks;
++        if (interval <= 0 || this.getGameTime() % interval != 0) {
++            return false;
++        }
++        // Only the clock that drives the sky of this world: ViaBackwards turns no other clock into day time
++        return this.level == null || this.level.dimensionType().defaultClock().filter(clock::equals).isPresent();
++    }
++    // DivineMC end - SkyHand: Send the clock speed instead of the clocks every tick
++
+     private boolean advanceTime() {
+         return this.level != null ? this.level.getGameRules().get(GameRules.ADVANCE_TIME) : this.server.getGlobalGameRules().get(GameRules.ADVANCE_TIME);
+     }
+@@ -231,6 +253,7 @@ public class ServerClockManager extends SavedData implements ClockManager {
+         private float partialTick;
+         private float rate = 1.0F;
+         private boolean paused;
++        private float skyhand$speed = 1.0F; // DivineMC - SkyHand: Send the clock speed instead of the clocks every tick (purpur daylight cycle speed last sent to players)
+ 
+         public void loadFrom(final ClockState state) {
+             this.totalTicks = state.totalTicks();
+@@ -274,7 +297,7 @@ public class ServerClockManager extends SavedData implements ClockManager {
+ 
+         public ClockNetworkState packNetworkState(final boolean advanceTime) { // Paper - per-world time
+             boolean paused = this.paused || !advanceTime;
+-            return new ClockNetworkState(this.totalTicks, this.partialTick, paused ? 0.0F : this.rate);
++            return new ClockNetworkState(this.totalTicks, this.partialTick, paused ? 0.0F : this.rate * this.skyhand$speed); // DivineMC - SkyHand: Send the clock speed instead of the clocks every tick
+         }
+     }
+ }
