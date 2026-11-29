@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sun, 29 Nov 2026 17:29:55 +0100
+Subject: [PATCH] SkyHand: Do not resend held or worn items when only invisible
+ data changes
+
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 7fdf228a77dce9925fc6de49c9d89c69a5158b06..2718ea4e4ff8eafac0a5c2b3e8cd91fb57528bc5 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -551,6 +551,28 @@ public class ServerEntity {
+         List<SynchedEntityData.DataValue<?>> packedValues = entityData.packDirty();
+         if (packedValues != null) {
+             this.trackedDataValues = entityData.getNonDefaultValues();
++            // SkyHand start - Hidden equipment changes
++            // A player's score (raised by every experience point picked up) is only read by that player's own client.
++            if (this.entity instanceof ServerPlayer serverPlayer && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.playerScoreToSelf) {
++                final ClientboundSetEntityDataPacket packet = new ClientboundSetEntityDataPacket(this.entity.getId(), packedValues);
++                List<SynchedEntityData.DataValue<?>> others = null;
++                for (int i = 0; i < packedValues.size(); i++) {
++                    if (packedValues.get(i).id() == net.minecraft.world.entity.player.Player.SKYHAND_SCORE_DATA_ID) {
++                        others = new ArrayList<>(packedValues);
++                        others.remove(i);
++                        break;
++                    }
++                }
++                if (others == null) {
++                    this.synchronizer.sendToTrackingPlayersAndSelf(packet);
++                } else {
++                    if (!others.isEmpty()) {
++                        this.synchronizer.sendToTrackingPlayers(new ClientboundSetEntityDataPacket(this.entity.getId(), others));
++                    }
++                    serverPlayer.connection.send(packet);
++                }
++            } else
++            // SkyHand end - Hidden equipment changes
+             this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundSetEntityDataPacket(this.entity.getId(), packedValues));
+         }
+ 
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 137b67fd84632f0d63311657363ad5b02956d3b2..9a566c2b89adab1341ede66c3354b5d262ec6941 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -3720,6 +3720,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+                     equipmentChanges = Maps.newEnumMap(org.bukkit.inventory.EquipmentSlot.class); // Paper - EntityEquipmentChangedEvent
+                 }
+ 
++                // SkyHand start - Hidden equipment changes
++                // Wear, stack size, lore or plugin data of the same item: other players draw it the same way and its attribute
++                // modifiers are the same, so nothing is sent to them and the modifiers stay. Plugins still get the events below.
++                if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.hiddenEquipmentChanges && skyhand$looksTheSame(slot, previous, current)) {
++                    lastEquipmentItems.put(slot, current.copy());
++                    equipmentChanges.put(org.bukkit.craftbukkit.CraftEquipmentSlot.getSlot(slot), new EquipmentChangeImpl(oldItem, newItem)); // Paper - EntityEquipmentChangedEvent
++                    continue;
++                }
++                // SkyHand end - Hidden equipment changes
+                 changedItems.put(slot, current);
+                 equipmentChanges.put(org.bukkit.craftbukkit.CraftEquipmentSlot.getSlot(slot), new EquipmentChangeImpl(oldItem, newItem)); // Paper - EntityEquipmentChangedEvent
+                 AttributeMap attributes = this.getAttributes();
+@@ -3757,6 +3766,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return !ItemStack.matches(current, previous);
+     }
+ 
++    // SkyHand start - Hidden equipment changes
++    private static final net.minecraft.core.component.DataComponentType<?>[] SKYHAND_HIDDEN_COMPONENTS = {
++        DataComponents.DAMAGE, DataComponents.REPAIR_COST, DataComponents.LORE, DataComponents.CUSTOM_DATA
++    };
++
++    /**
++     * Same item, both present, differing only by count, damage, repair cost, lore or custom data, with the same damaged and
++     * broken looks (item models minecraft:damaged and minecraft:broken). Body armor is excluded: wolf armor shows its cracks.
++     */
++    private static boolean skyhand$looksTheSame(final EquipmentSlot slot, final ItemStack previous, final ItemStack current) {
++        if (slot == EquipmentSlot.BODY || previous.isEmpty() || current.isEmpty() || previous.getItem() != current.getItem()
++            || previous.isDamaged() != current.isDamaged() || previous.nextDamageWillBreak() != current.nextDamageWillBreak()
++            || previous.isBroken() != current.isBroken()) {
++            return false;
++        }
++
++        final ItemStack a = previous.copyWithCount(1);
++        final ItemStack b = current.copyWithCount(1);
++        for (net.minecraft.core.component.DataComponentType<?> type : SKYHAND_HIDDEN_COMPONENTS) {
++            a.remove(type);
++            b.remove(type);
++        }
++        return ItemStack.matches(a, b);
++    }
++    // SkyHand end - Hidden equipment changes
++
+     private void handleHandSwap(final Map<EquipmentSlot, ItemStack> changedItems) {
+         ItemStack currentMainHand = changedItems.get(EquipmentSlot.MAINHAND);
+         ItemStack currentOffHand = changedItems.get(EquipmentSlot.OFFHAND);
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 2e9e1d7cd3447c9e6395fc0f9aa0ce26f7660cfb..4e1eb1b6c4be3191c790c7c014f11a195e53e6fe 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -134,6 +134,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+     public static final float DEFAULT_ENTITY_INTERACTION_RANGE = 3.0F;
+     private static final EntityDataAccessor<Float> DATA_PLAYER_ABSORPTION_ID = SynchedEntityData.defineId(Player.class, EntityDataSerializers.FLOAT);
+     private static final EntityDataAccessor<Integer> DATA_SCORE_ID = SynchedEntityData.defineId(Player.class, EntityDataSerializers.INT);
++    public static final int SKYHAND_SCORE_DATA_ID = DATA_SCORE_ID.id(); // SkyHand - Hidden equipment changes
+     private static final EntityDataAccessor<OptionalInt> DATA_SHOULDER_PARROT_LEFT = SynchedEntityData.defineId(
+         Player.class, EntityDataSerializers.OPTIONAL_UNSIGNED_INT
+     );

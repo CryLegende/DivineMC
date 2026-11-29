@@ -597,6 +597,8 @@ public class DivineConfig {
         public static boolean stillEntitySyncEnabled = true;
         public static boolean stillEntitySyncLiving = true; // SkyHand - still mobs and players
         public static boolean stillEntitySyncSkipFullSync = true; // SkyHand - still entities: no periodic full sync
+        public static boolean hiddenEquipmentChanges = true; // SkyHand - Hidden equipment changes
+        public static boolean playerScoreToSelf = true; // SkyHand - Hidden equipment changes
         public static boolean asyncPlayerDataWrites = true;
         public static boolean clockSpeedSync = true;
         public static int clockSpeedSyncOldClientResyncTicks = 4;
@@ -770,6 +772,15 @@ public class DivineConfig {
             stillEntitySyncSkipFullSync = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.still-entity-sync.skip-unchanged-full-sync"), stillEntitySyncSkipFullSync,
                 "These still entities also skip the full position sync every 400 updates when nothing was sent since the last one:",
                 "every viewer already has their exact position and rotation from it (or from the sync sent when it started tracking).");
+
+            hiddenEquipmentChanges = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.hidden-equipment-changes.enabled"), hiddenEquipmentChanges,
+                "When enabled, a held or worn item that changes in a way other players cannot see (wear, stack size, lore, plugin data,",
+                "repair cost of the same item, with the same damaged and broken look) is not sent again to the players around, and its",
+                "attribute modifiers are not removed and added back. Body armor (wolf armor cracks) keeps the vanilla behaviour. The",
+                "holder's own inventory and attributes are unchanged and plugins still get the equipment change events.");
+            playerScoreToSelf = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.player-score-to-self.enabled"), playerScoreToSelf,
+                "When enabled, a player's score (raised by every experience point picked up, shown on their own death screen) is only",
+                "sent to that player instead of every player around.");
 
             asyncPlayerDataWrites = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.async-player-data-writes.enabled"), asyncPlayerDataWrites,
                 "When enabled, player files (.dat, advancements, stats) are compressed and written to disk on a background thread.",
