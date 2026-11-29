@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sun, 29 Nov 2026 16:36:48 +0100
+Subject: [PATCH] SkyHand: Do not resend the position of still mobs, armor
+ stands and players
+
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 6281b2ee9114bdba013eade678fc66f9c5ceb19c..7fdf228a77dce9925fc6de49c9d89c69a5158b06 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -75,6 +75,7 @@ public class ServerEntity {
+     private List<Entity> lastPassengers = com.google.common.collect.ImmutableList.of(); // Paper - optimize passenger checks
+     private boolean wasRiding;
+     private boolean wasOnGround;
++    private boolean skyhand$movedSinceFullSync = true; // SkyHand - Do not resend the position of a still entity the client cannot move
+     private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
+     private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
+ 
+@@ -211,9 +212,10 @@ public class ServerEntity {
+                     // SkyHand start - Do not resend the position of a still entity the client cannot move
+                     // The forced resend every 60 ticks is a zero delta here, which only matters to entities the client moves
+                     // itself. Displays, interactions and marker or no-gravity armor stands only move when the server moves them.
+-                    if (shouldSendPosition && !shouldSendRotation && dx == 0.0D && dy == 0.0D && dz == 0.0D
++                    final boolean skyhand$still = !shouldSendRotation && dx == 0.0D && dy == 0.0D && dz == 0.0D
+                         && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.stillEntitySyncEnabled
+-                        && this.skyhand$clientCannotMove(position, currentPosition)) {
++                        && this.skyhand$clientCannotMove(position, currentPosition);
++                    if (shouldSendPosition && skyhand$still) {
+                         shouldSendPosition = false;
+                     }
+                     // SkyHand end - Do not resend the position of a still entity the client cannot move
+@@ -231,6 +233,17 @@ public class ServerEntity {
+                         }
+                     } else
+                     // SkyHand end - Do not resend the position of a still vehicle
++                    // SkyHand start - Do not resend the position of a still entity the client cannot move
++                    // The full sync every 400 updates corrects what delta packets lost: if none was sent since the last full
++                    // sync, every viewer already has the exact position and rotation.
++                    if (skyhand$still && !this.skyhand$movedSinceFullSync && this.teleportDelay > 400
++                        && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.stillEntitySyncSkipFullSync
++                        && !this.forceStateResync && !this.wasRiding && this.wasOnGround == this.entity.onGround()
++                        && !this.entity.getRequiresPrecisePosition()) {
++                        this.teleportDelay = 0;
++                        packet = null;
++                    } else
++                    // SkyHand end - Do not resend the position of a still entity the client cannot move
+                     packet = this.createMovePacket(position, yRotn, xRotn, shouldSendPosition, shouldSendRotation);
+                 }
+ 
+@@ -261,6 +274,7 @@ public class ServerEntity {
+ 
+                 if (packet != null) {
+                     this.synchronizer.sendToTrackingPlayers(packet);
++                    this.skyhand$movedSinceFullSync = !(packet instanceof ClientboundEntityPositionSyncPacket); // SkyHand - Do not resend the position of a still entity the client cannot move
+                     this.sendDirtyEntityData();
+                     if (packet.hasPosition()) {
+                         this.positionCodec.setBase(currentPosition);
+@@ -339,12 +353,20 @@ public class ServerEntity {
+     // SkyHand start - Do not resend the position of a still entity the client cannot move
+     private boolean skyhand$clientCannotMove(final PositionPath position, final Vec3 currentPosition) {
+         final Entity entity = this.entity;
+-        if (!(entity instanceof net.minecraft.world.entity.Display || entity instanceof net.minecraft.world.entity.Interaction
+-            || entity instanceof net.minecraft.world.entity.decoration.ArmorStand armorStand && (armorStand.isMarker() || armorStand.isNoGravity()))) {
++        if (entity instanceof net.minecraft.world.entity.Display || entity instanceof net.minecraft.world.entity.Interaction
++            || entity instanceof net.minecraft.world.entity.decoration.ArmorStand armorStand && (armorStand.isMarker() || armorStand.isNoGravity())) {
++            if (entity.getDeltaMovement().lengthSqr() != 0.0D) {
++                return false;
++            }
++        } else if (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.stillEntitySyncLiving
++            || !(entity instanceof LivingEntity)
++            || entity.getMoveSimulationType() == net.minecraft.world.entity.MoveSimulationType.SERVER_AND_CLIENT) {
++            // A client never moves a mob, an armor stand or another player by itself (LivingEntity#aiStep only travels
++            // when canSimulateMovement()): only the server's packets move them, so a zero delta changes nothing there.
+             return false;
+         }
+ 
+-        if (entity.isPassenger() || entity.getDeltaMovement().lengthSqr() != 0.0D) {
++        if (entity.isPassenger()) {
+             return false;
+         }
+ 

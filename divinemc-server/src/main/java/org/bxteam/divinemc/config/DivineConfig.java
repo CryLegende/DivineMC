@@ -595,6 +595,8 @@ public class DivineConfig {
         public static boolean hiddenBlockUpdatesEnabled = true;
         public static boolean stillVehicleSyncEnabled = true;
         public static boolean stillEntitySyncEnabled = true;
+        public static boolean stillEntitySyncLiving = true; // SkyHand - still mobs and players
+        public static boolean stillEntitySyncSkipFullSync = true; // SkyHand - still entities: no periodic full sync
         public static boolean asyncPlayerDataWrites = true;
         public static boolean clockSpeedSync = true;
         public static int clockSpeedSyncOldClientResyncTicks = 4;
@@ -761,6 +763,13 @@ public class DivineConfig {
                 "position packet is not sent again every 3 seconds: clients never move these entities themselves. It is still sent",
                 "as soon as it moves or turns, when a player starts tracking it, and every 400 updates (20 s for displays, 1 min",
                 "otherwise). Entities carrying a player keep the vanilla resend.");
+            stillEntitySyncLiving = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.still-entity-sync.living-entities"), stillEntitySyncLiving,
+                "Same for mobs, armor stands and players standing still: clients only move them when the server says so (a mob or",
+                "another player is never simulated by the client unless the player rides it). Items, experience orbs, falling",
+                "blocks, TNT and projectiles, which clients move themselves, keep the resend every 3 seconds.");
+            stillEntitySyncSkipFullSync = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.still-entity-sync.skip-unchanged-full-sync"), stillEntitySyncSkipFullSync,
+                "These still entities also skip the full position sync every 400 updates when nothing was sent since the last one:",
+                "every viewer already has their exact position and rotation from it (or from the sync sent when it started tracking).");
 
             asyncPlayerDataWrites = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.async-player-data-writes.enabled"), asyncPlayerDataWrites,
                 "When enabled, player files (.dat, advancements, stats) are compressed and written to disk on a background thread.",
