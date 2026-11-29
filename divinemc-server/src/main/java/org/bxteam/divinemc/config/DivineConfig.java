@@ -594,6 +594,7 @@ public class DivineConfig {
         public static int idleMinecartRecheckInterval = 20;
         public static boolean hiddenBlockUpdatesEnabled = true;
         public static boolean stillVehicleSyncEnabled = true;
+        public static boolean stillEntitySyncEnabled = true;
         public static boolean asyncPlayerDataWrites = true;
         public static boolean clockSpeedSync = true;
         public static int clockSpeedSyncOldClientResyncTicks = 4;
@@ -754,6 +755,12 @@ public class DivineConfig {
                 "When enabled, a boat, minecart, shulker or happy ghast that has not moved since its last position packet is not sent",
                 "again every 3 ticks. It is still sent in full precision as soon as it moves, turns or lands, when a player starts",
                 "tracking it, and once a minute.");
+
+            stillEntitySyncEnabled = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.still-entity-sync.enabled"), stillEntitySyncEnabled,
+                "When enabled, a display, an interaction or a marker or no-gravity armor stand that has not moved since its last",
+                "position packet is not sent again every 3 seconds: clients never move these entities themselves. It is still sent",
+                "as soon as it moves or turns, when a player starts tracking it, and every 400 updates (20 s for displays, 1 min",
+                "otherwise). Entities carrying a player keep the vanilla resend.");
 
             asyncPlayerDataWrites = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.async-player-data-writes.enabled"), asyncPlayerDataWrites,
                 "When enabled, player files (.dat, advancements, stats) are compressed and written to disk on a background thread.",

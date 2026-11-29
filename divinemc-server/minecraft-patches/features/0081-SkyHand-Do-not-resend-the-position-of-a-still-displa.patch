@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sun, 29 Nov 2026 14:46:07 +0100
+Subject: [PATCH] SkyHand: Do not resend the position of a still display,
+ interaction or armor stand
+
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 940f81b6096fa3d60e4d893de28bc92a61d2c2de..6281b2ee9114bdba013eade678fc66f9c5ceb19c 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -208,6 +208,15 @@ public class ServerEntity {
+                     boolean positionChanged = (dx * dx + dy * dy + dz * dz) >= 7.62939453125E-6D;
+                     // Paper end - reduce allocation of Vec3 here
+                     boolean shouldSendPosition = positionChanged || this.tickCount % 60 == 0;
++                    // SkyHand start - Do not resend the position of a still entity the client cannot move
++                    // The forced resend every 60 ticks is a zero delta here, which only matters to entities the client moves
++                    // itself. Displays, interactions and marker or no-gravity armor stands only move when the server moves them.
++                    if (shouldSendPosition && !shouldSendRotation && dx == 0.0D && dy == 0.0D && dz == 0.0D
++                        && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.stillEntitySyncEnabled
++                        && this.skyhand$clientCannotMove(position, currentPosition)) {
++                        shouldSendPosition = false;
++                    }
++                    // SkyHand end - Do not resend the position of a still entity the client cannot move
+                     // SkyHand start - Do not resend the position of a still vehicle
+                     // Hard colliding entities (boats, minecarts, shulkers) are always sent in full precision, so a client
+                     // that got the last packet already has their exact position: nothing to send while it stays the same.
+@@ -327,6 +336,38 @@ public class ServerEntity {
+         }
+     }
+ 
++    // SkyHand start - Do not resend the position of a still entity the client cannot move
++    private boolean skyhand$clientCannotMove(final PositionPath position, final Vec3 currentPosition) {
++        final Entity entity = this.entity;
++        if (!(entity instanceof net.minecraft.world.entity.Display || entity instanceof net.minecraft.world.entity.Interaction
++            || entity instanceof net.minecraft.world.entity.decoration.ArmorStand armorStand && (armorStand.isMarker() || armorStand.isNoGravity()))) {
++            return false;
++        }
++
++        if (entity.isPassenger() || entity.getDeltaMovement().lengthSqr() != 0.0D) {
++            return false;
++        }
++
++        if (position instanceof PositionPath.Stepped(Vec3 _, List<net.minecraft.world.entity.PositionStep> steps)) {
++            for (net.minecraft.world.entity.PositionStep step : steps) {
++                if (!step.position().equals(currentPosition)) {
++                    return false;
++                }
++            }
++        }
++
++        if (entity.isVehicle()) {
++            for (Entity passenger : entity.getIndirectPassengers()) {
++                if (passenger instanceof net.minecraft.world.entity.player.Player) {
++                    return false;
++                }
++            }
++        }
++
++        return true;
++    }
++    // SkyHand end - Do not resend the position of a still entity the client cannot move
++
+     private boolean isFullPrecisionEncodingRequired(final Vec3 pos, final VecDelta delta) {
+         if (this.entity instanceof ItemEntity) {
+             if (this.entity.verticalCollision
