@@ -288,6 +288,11 @@ public class DivineConfig {
         public static boolean rctParallelActivationRange = false;
         public static int rctParallelActivationMinPlayers = 16;
         public static boolean rctIncrementalTiles = false;
+        public static boolean pluginGuardEnabled = true;
+        public static boolean pluginGuardTrustFolia = true;
+        public static List<String> pluginGuardParallelPlugins = new java.util.ArrayList<>();
+        public static int pluginGuardTimeoutMs = 50;
+        public static int pluginGuardReportMinutes = 0;
 
         // Async pathfinding settings
         public static boolean asyncPathfinding = true;
@@ -427,6 +432,18 @@ public class DivineConfig {
                 "Below this many players in a world the activation range stays on the world thread.");
             rctIncrementalTiles = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.incremental-tiles"), rctIncrementalTiles,
                 "Rebuild the chunk tiles only when a chunk starts or stops ticking entities, instead of every tick.");
+            pluginGuardEnabled = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.enabled"), pluginGuardEnabled,
+                "Events fired on world and region threads reach a plugin's handlers one at a time, as on a single tick thread,",
+                "unless the plugin is listed below or declares folia-supported. Minecraft's own work stays parallel.");
+            pluginGuardTrustFolia = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.trust-folia-supported"), pluginGuardTrustFolia,
+                "Plugins whose plugin.yml says folia-supported: true are built for region threads: their handlers run in parallel.");
+            pluginGuardParallelPlugins = getStringList(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.parallel-plugins"), pluginGuardParallelPlugins,
+                "Plugins checked thread-safe: their handlers run in parallel even without folia-supported.");
+            pluginGuardTimeoutMs = getInt(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.timeout-ms"), pluginGuardTimeoutMs,
+                "A handler waiting longer than this for its plugin's lock runs without it (never freezes the server) and is logged.");
+            pluginGuardReportMinutes = getInt(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.report-minutes"), pluginGuardReportMinutes,
+                "Every N minutes, log the guarded plugins that waited the most (0 = off).");
+            org.bxteam.divinemc.async.rct.PluginEventGuard.reset();
             // SkyHand end - full regionized ticking
 
             if (!enableAutoAllocation && (regionizedChunkTickingExecutorThreadCount <= 1 || regionizedChunkTickingExecutorThreadCount > maxThreads)) {

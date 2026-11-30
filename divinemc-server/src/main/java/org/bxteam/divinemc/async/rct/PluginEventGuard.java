@@ -1,0 +1,216 @@
+package org.bxteam.divinemc.async.rct;
+
+import ca.spottedleaf.moonrise.common.util.TickThread;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Pattern;
+import net.minecraft.server.MinecraftServer;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventException;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredListener;
+import org.bxteam.divinemc.config.DivineConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * SkyHand - plugin guard.
+ *
+ * <p>With parallel world ticking and regionized chunk ticking, synchronous events fire on world and region threads, several
+ * at a time. A plugin written for a single tick thread keeps its state in plain maps and counters and breaks silently when
+ * two of its handlers run at once. This guard gives every such plugin what it was written for: its handlers called from
+ * those threads run one at a time (one lock per plugin), while Minecraft's own work and the handlers of thread-safe plugins
+ * stay parallel.</p>
+ *
+ * <p>A plugin runs unguarded when its plugin.yml or paper-plugin.yml says {@code folia-supported: true} (built for region
+ * threads) or when it is listed in {@code plugin-guard.parallel-plugins}. The main thread never takes a lock: it does not
+ * run while the worlds tick. A handler that cannot get its plugin's lock within {@code plugin-guard.timeout-ms} (two plugins
+ * waiting on locks outside the guard) runs without it, so the guard can never freeze the server; that case is logged. A
+ * handler reached from inside another guarded handler never waits (no hold-and-wait, so two plugins calling each other from
+ * two threads cannot deadlock): if its plugin is busy elsewhere, that nested call runs unguarded.</p>
+ */
+public final class PluginEventGuard {
+    private static final Logger LOGGER = LoggerFactory.getLogger("DivineMC Plugin Guard");
+    private static final Pattern FOLIA_SUPPORTED = Pattern.compile("(?m)^folia-supported:\\s*['\"]?true['\"]?\\s*$");
+    private static final Map<Plugin, Entry> ENTRIES = new ConcurrentHashMap<>();
+    private static final AtomicLong NEXT_REPORT = new AtomicLong();
+    private static final long WARN_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+    /** Guard locks this thread holds right now (handlers of guarded plugins on the stack). */
+    private static final ThreadLocal<int[]> HELD = ThreadLocal.withInitial(() -> new int[1]);
+
+    private PluginEventGuard() {
+    }
+
+    public static final class Entry {
+        private final String name;
+        private final boolean parallel;
+        private final String reason;
+        private final ReentrantLock lock = new ReentrantLock();
+        private final LongAdder calls = new LongAdder();
+        private final LongAdder contended = new LongAdder();
+        private final LongAdder waitNanos = new LongAdder();
+        private final LongAdder timeouts = new LongAdder();
+        private final LongAdder nestedUnguarded = new LongAdder();
+        private final AtomicLong nextWarn = new AtomicLong();
+
+        private Entry(final String name, final boolean parallel, final String reason) {
+            this.name = name;
+            this.parallel = parallel;
+            this.reason = reason;
+        }
+    }
+
+    /**
+     * The guard entry to call this plugin's handler under, or {@code null} when the handler runs as it always did: guard off,
+     * main thread, a thread that is not a tick thread, or a plugin that runs in parallel.
+     */
+    public static Entry entryForCurrentThread(final Plugin plugin) {
+        if (!DivineConfig.AsyncCategory.pluginGuardEnabled) {
+            return null;
+        }
+        final Thread thread = Thread.currentThread();
+        if (!(thread instanceof TickThread)) {
+            return null;
+        }
+        final MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || thread == server.getRunningThread()) {
+            return null;
+        }
+        final Entry entry = ENTRIES.computeIfAbsent(plugin, PluginEventGuard::create);
+        return entry.parallel ? null : entry;
+    }
+
+    public static void call(final Entry entry, final RegisteredListener registration, final Event event) throws EventException {
+        entry.calls.increment();
+        final int[] held = HELD.get();
+        boolean locked = entry.lock.tryLock();
+        if (!locked) {
+            entry.contended.increment();
+            if (held[0] > 0) {
+                // This thread is already inside a guarded plugin's handler (an event fired from an event). Waiting here
+                // while holding that plugin's lock could close a cycle with a thread doing the reverse (plugin A's
+                // handler firing an event to B on one thread, B's to A on another): never wait while holding a guard
+                // lock, run this nested handler as it would without the guard.
+                entry.nestedUnguarded.increment();
+            } else {
+                final long start = System.nanoTime();
+                try {
+                    locked = entry.lock.tryLock(DivineConfig.AsyncCategory.pluginGuardTimeoutMs, TimeUnit.MILLISECONDS);
+                } catch (final InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
+                entry.waitNanos.add(System.nanoTime() - start);
+                if (!locked) {
+                    entry.timeouts.increment();
+                    warnTimeout(entry, event);
+                }
+            }
+        }
+        if (locked) {
+            held[0]++;
+        }
+        try {
+            registration.callEvent(event);
+        } finally {
+            if (locked) {
+                held[0]--;
+                entry.lock.unlock();
+            }
+        }
+        reportIfDue();
+    }
+
+    /** Forgets every plugin's decision (config reload, plugin reload). */
+    public static void reset() {
+        ENTRIES.clear();
+        NEXT_REPORT.set(0L);
+    }
+
+    private static Entry create(final Plugin plugin) {
+        final String name = plugin.getName();
+        for (final String listed : DivineConfig.AsyncCategory.pluginGuardParallelPlugins) {
+            if (listed.equalsIgnoreCase(name)) {
+                return new Entry(name, true, "listed in plugin-guard.parallel-plugins");
+            }
+        }
+        if (DivineConfig.AsyncCategory.pluginGuardTrustFolia && declaresFoliaSupport(plugin)) {
+            return new Entry(name, true, "folia-supported");
+        }
+        return new Entry(name, false, "guarded");
+    }
+
+    private static boolean declaresFoliaSupport(final Plugin plugin) {
+        final ClassLoader loader = plugin.getClass().getClassLoader();
+        for (final String file : new String[] {"paper-plugin.yml", "plugin.yml"}) {
+            final URL url = loader.getResource(file);
+            if (url == null) {
+                continue;
+            }
+            try (InputStream in = url.openStream()) {
+                if (FOLIA_SUPPORTED.matcher(new String(in.readAllBytes(), StandardCharsets.UTF_8)).find()) {
+                    return true;
+                }
+            } catch (final IOException ignored) {
+                // unreadable descriptor: guarded
+            }
+        }
+        return false;
+    }
+
+    private static void warnTimeout(final Entry entry, final Event event) {
+        final long now = System.nanoTime();
+        final long next = entry.nextWarn.get();
+        if (now - next >= 0 && entry.nextWarn.compareAndSet(next, now + WARN_INTERVAL_NANOS)) {
+            LOGGER.warn("{} waited {} ms for its own handlers on {} during {}: this handler ran without the guard. If {} is thread-safe, add it to async.regionized-chunk-ticking.plugin-guard.parallel-plugins.",
+                entry.name, DivineConfig.AsyncCategory.pluginGuardTimeoutMs, Thread.currentThread().getName(), event.getEventName(), entry.name);
+        }
+    }
+
+    private static void reportIfDue() {
+        final int minutes = DivineConfig.AsyncCategory.pluginGuardReportMinutes;
+        if (minutes <= 0) {
+            return;
+        }
+        final long now = System.nanoTime();
+        final long next = NEXT_REPORT.get();
+        if (next == 0L) {
+            NEXT_REPORT.compareAndSet(0L, now + TimeUnit.MINUTES.toNanos(minutes));
+            return;
+        }
+        if (now - next < 0 || !NEXT_REPORT.compareAndSet(next, now + TimeUnit.MINUTES.toNanos(minutes))) {
+            return;
+        }
+        final List<Entry> entries = new ArrayList<>(ENTRIES.values());
+        entries.sort(Comparator.comparingLong((Entry e) -> e.waitNanos.sum()).reversed().thenComparing(e -> -e.calls.sum()));
+        final StringBuilder sb = new StringBuilder("Plugin guard, last ").append(minutes).append(" min (calls off the main thread, contended, waited, nested unguarded, timeouts):");
+        int shown = 0;
+        for (final Entry entry : entries) {
+            final long calls = entry.calls.sumThenReset();
+            final long contended = entry.contended.sumThenReset();
+            final long waited = entry.waitNanos.sumThenReset();
+            final long timeouts = entry.timeouts.sumThenReset();
+            final long nested = entry.nestedUnguarded.sumThenReset();
+            if (entry.parallel || calls == 0 || shown >= 12) {
+                continue;
+            }
+            shown++;
+            sb.append("\n  ").append(entry.name).append(": ").append(calls).append(", ").append(contended).append(", ")
+                .append(String.format(Locale.ROOT, "%.1f ms", waited / 1e6)).append(", ").append(nested).append(", ").append(timeouts);
+        }
+        if (shown > 0) {
+            LOGGER.info(sb.toString());
+        }
+    }
+}

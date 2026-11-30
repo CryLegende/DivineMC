@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Mon, 30 Nov 2026 23:25:39 +0100
+Subject: [PATCH] SkyHand: Plugin guard
+
+
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+index 8b7a15af1eb2cc0318e26d7199c8e684de63cd72..bb18fee44ea5eebf84a457cd1d5f5d796b1ac065 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+@@ -49,7 +49,14 @@ class PaperEventManager {
+             }
+ 
+             try {
+-                registration.callEvent(event);
++                // DivineMC start - SkyHand plugin guard - handlers called from world and region threads run one at a time per plugin
++                final org.bxteam.divinemc.async.rct.PluginEventGuard.Entry guard = event.isAsynchronous() ? null : org.bxteam.divinemc.async.rct.PluginEventGuard.entryForCurrentThread(registration.getPlugin());
++                if (guard == null) {
++                    registration.callEvent(event);
++                } else {
++                    org.bxteam.divinemc.async.rct.PluginEventGuard.call(guard, registration, event);
++                }
++                // DivineMC end - SkyHand plugin guard
+             } catch (AuthorNagException ex) {
+                 Plugin plugin = registration.getPlugin();
+ 
