@@ -420,7 +420,7 @@ public class DivineConfig {
                 "for the chain of another region behind one lock per world.");
             rctBlockEntities = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.block-entities"), rctBlockEntities,
                 "Tick block entities (hoppers, furnaces, spawners...) inside their region, on the region threads,",
-                "right after the region's entities, instead of all of them one by one on the world thread.");
+                "once every entity of the world has ticked (vanilla order), instead of one by one on the world thread.");
             rctParallelActivationRange = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.parallel-activation-range"), rctParallelActivationRange,
                 "Compute entity activation range for the players of a world on the region threads.");
             rctParallelActivationMinPlayers = getInt(ConfigCategory.ASYNC.key("regionized-chunk-ticking.parallel-activation-min-players"), rctParallelActivationMinPlayers,

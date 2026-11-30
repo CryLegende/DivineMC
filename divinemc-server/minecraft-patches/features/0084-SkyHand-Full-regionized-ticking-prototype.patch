@@ -30,7 +30,7 @@ index 4baf46256e90a87d684e57ff623076a8e9395f31..69241c8affe19fc38cda753a74ab6beb
      }
  
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
-index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04cdcd1c5a 100644
+index 91f8673a91e294678b75a8bdaae47b563bac19a9..03657b8af9cc7cfa831fd08860aee6d9a17a2e9f 100644
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
 @@ -121,7 +121,7 @@ public final class ActivationRange {
@@ -42,7 +42,7 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04
          final int miscActivationRange = world.spigotConfig.miscActivationRange;
          final int raiderActivationRange = world.spigotConfig.raiderActivationRange;
          final int animalActivationRange = world.spigotConfig.animalActivationRange;
-@@ -142,46 +142,68 @@ public final class ActivationRange {
+@@ -142,65 +142,117 @@ public final class ActivationRange {
          maxRange = Math.max(maxRange, villagerActivationRange);
          maxRange = Math.min((world.spigotConfig.simulationDistance << 4) - 8, maxRange);
  
@@ -67,8 +67,10 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04
 +            && size >= org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctParallelActivationMinPlayers
 +            && world instanceof net.minecraft.server.level.ServerLevel serverLevel
 +            && !(Thread.currentThread() instanceof ca.spottedleaf.moonrise.common.util.TickThread.RegionTickThread)) { // never wait on the region pool from inside it
-+            // Every task only writes activatedTick (the same value from every task) and reads the entity lookup,
-+            // which nothing in this level changes while the level thread waits here.
++            // Every task writes activatedTick (the same value from every task) and, for Dynamic Activation of Brain, the
++            // entity's priority under the entity's lock (reset once per tick, then the minimum over the players, so the
++            // result does not depend on the order of the players), and reads the entity lookup, which nothing in this
++            // level changes while the level thread waits here.
 +            final Player[] array = players.toArray(new Player[0]);
 +            final int workers = Math.min(org.bxteam.divinemc.config.DivineConfig.AsyncCategory.regionizedChunkTickingExecutorThreadCount, Math.max(1, array.length / 4));
 +            final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
@@ -77,7 +79,7 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04
 +                futures[w] = java.util.concurrent.CompletableFuture.runAsync(() -> org.bxteam.divinemc.async.rct.RegionizedChunkTicking.runInLevel(serverLevel, () -> {
 +                    int index;
 +                    while ((index = next.getAndIncrement()) < array.length) {
-+                        activateAround(world, array[index], ranges, finalMaxRange, tickMarkers);
++                        activateAround(world, array[index], ranges, finalMaxRange, tickMarkers, true);
 +                    }
 +                }), org.bxteam.divinemc.async.rct.RegionizedChunkTicking.REGION_EXECUTOR);
              }
@@ -97,7 +99,7 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04
 -            ActivationType.FLYING_MONSTER.boundingBox = player.getBoundingBox().inflate(flyingActivationRange, worldHeight, flyingActivationRange);
 -            ActivationType.VILLAGER.boundingBox = player.getBoundingBox().inflate(villagerActivationRange, worldHeight, villagerActivationRange);
 +        for (final Player player : players) {
-+            activateAround(world, player, ranges, finalMaxRange, tickMarkers);
++            activateAround(world, player, ranges, finalMaxRange, tickMarkers, false);
 +        }
 +    }
  
@@ -107,7 +109,7 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04
 -                if (!tickMarkers && entity instanceof Marker) {
 -                    continue;
 -                }
-+    private static void activateAround(final Level world, final Player player, final int[] ranges, final int maxRange, final boolean tickMarkers) {
++    private static void activateAround(final Level world, final Player player, final int[] ranges, final int maxRange, final boolean tickMarkers, final boolean parallel) {
 +        player.activatedTick = MinecraftServer.currentTick;
 +        if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
 +            return;
@@ -120,32 +122,57 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04
 +        for (int i = 0; i < ranges.length; i++) {
 +            boxes[i] = playerBox.inflate(ranges[i], worldHeight, ranges[i]);
 +        }
++
++        final List<Entity> entities = world.getEntities((Entity) null, playerBox.inflate(maxRange, worldHeight, maxRange), e -> true);
++        for (final Entity entity : entities) {
++            if (!tickMarkers && entity instanceof Marker) {
++                continue;
++            }
  
 -                // DivineMC start - Dynamic Activation of Brain
 -                if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabEnabled && entity.getType().dabEnabled && (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabDontEnableIfInWater || entity.getType().builtInRegistryHolder().is(net.minecraft.tags.EntityTypeTags.CAN_BREATHE_UNDER_WATER) || !entity.isInWaterOrRain())) { // TODO: review builtInRegistryHolder usage
 -                    if (!entity.activatedPriorityReset) {
 -                        entity.activatedPriorityReset = true;
 -                        entity.activatedPriority = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabMaximumActivationFrequency;
--                    }
++            ActivationRange.activateEntity(entity, boxes);
++
++            // DivineMC start - Dynamic Activation of Brain
++            if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabEnabled && entity.getType().dabEnabled && (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabDontEnableIfInWater || entity.getType().builtInRegistryHolder().is(net.minecraft.tags.EntityTypeTags.CAN_BREATHE_UNDER_WATER) || !entity.isInWaterOrRain())) { // TODO: review builtInRegistryHolder usage
++                final int squaredDistance = (int) player.distanceToSqr(entity);
++                if (parallel) {
++                    synchronized (entity) {
++                        updateBrainPriority(entity, squaredDistance);
+                     }
 -                    int squaredDistance = (int) player.distanceToSqr(entity);
 -                    entity.activatedPriority = squaredDistance > org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabStartDistanceSquared ?
 -                            Math.max(1, Math.min(squaredDistance >> org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabActivationDistanceMod, entity.activatedPriority)) :
 -                            1;
--                } else {
+                 } else {
 -                    entity.activatedPriority = 1;
--                }
++                    updateBrainPriority(entity, squaredDistance);
+                 }
 -                // DivineMC end - Dynamic Activation of Brain
-+        final List<Entity> entities = world.getEntities((Entity) null, playerBox.inflate(maxRange, worldHeight, maxRange), e -> true);
-+        for (final Entity entity : entities) {
-+            if (!tickMarkers && entity instanceof Marker) {
-+                continue;
++            } else {
++                entity.activatedPriority = 1;
              }
++            // DivineMC end - Dynamic Activation of Brain
++        }
++    }
 +
-+            ActivationRange.activateEntity(entity, boxes);
++    // DivineMC start - Dynamic Activation of Brain
++    private static void updateBrainPriority(final Entity entity, final int squaredDistance) {
++        if (!entity.activatedPriorityReset) {
++            entity.activatedPriorityReset = true;
++            entity.activatedPriority = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabMaximumActivationFrequency;
          }
++        entity.activatedPriority = squaredDistance > org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabStartDistanceSquared ?
++                Math.max(1, Math.min(squaredDistance >> org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabActivationDistanceMod, entity.activatedPriority)) :
++                1;
      }
++    // DivineMC end - Dynamic Activation of Brain
  
-@@ -190,17 +212,18 @@ public final class ActivationRange {
+     /**
+      * Tries to activate an entity.
       *
       * @param entity
       */
@@ -167,7 +194,7 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04
      /**
       * If an entity is not in range, do some more checks to see if we should
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..1d273b1882e8b44fb5fc465e4af6dd28d6f56af5 100644
+index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..223a78be988a347acda285f48c8a3f54a5efeab8 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -337,6 +337,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -187,11 +214,87 @@ index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..1d273b1882e8b44fb5fc465e4af6dd28
                      profiler.popPush("blockEntities");
                      this.tickBlockEntities();
                      profiler.pop();
+@@ -3280,8 +3281,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     // Paper start - optimize redstone (Alternate Current)
+     @Override
+     public alternate.current.wire.WireHandler getWireHandler() {
++        // DivineMC start - Regionized Chunk Ticking - per-thread neighbor updates
++        // The handler keeps the network it is updating (nodes, queues, an "updating" flag): with one neighbor update
++        // chain per region worker, two workers must not share it. Each worker gets its own; the level thread and the
++        // main thread, which never run while the workers do, keep the shared one.
++        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctPerThreadNeighborUpdates && Thread.currentThread() instanceof ca.spottedleaf.moonrise.common.util.TickThread.RegionTickThread) {
++            return this.divinemc$regionWireHandlers.computeIfAbsent(Thread.currentThread(), thread -> new alternate.current.wire.WireHandler(this));
++        }
++        // DivineMC end - Regionized Chunk Ticking - per-thread neighbor updates
+         return wireHandler;
+     }
++    private final java.util.concurrent.ConcurrentHashMap<Thread, alternate.current.wire.WireHandler> divinemc$regionWireHandlers = new java.util.concurrent.ConcurrentHashMap<>(); // DivineMC - Regionized Chunk Ticking - per-thread neighbor updates
+     // Paper end - optimize redstone (Alternate Current)
+ 
+     public boolean isAllowedToEnterPortal(final Level toLevel) {
+diff --git a/net/minecraft/world/entity/ai/village/poi/PoiManager.java b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
+index 3b07e731e8d16c2b71cb55b85163029cf56fd02e..d806a502f0a481d8763bb3a5db67370b75e0aca5 100644
+--- a/net/minecraft/world/entity/ai/village/poi/PoiManager.java
++++ b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
+@@ -60,11 +60,14 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+     }
+ 
+     private void updateDistanceTracking(long section) {
+-        if (this.isVillageCenter(section)) {
++        final boolean villageCenter = this.isVillageCenter(section); // DivineMC - Regionized Chunk Ticking - read the section outside the lock
++        synchronized (this.villageDistanceTracker) { // DivineMC - Regionized Chunk Ticking - one tracker per level, reached from region workers
++        if (villageCenter) {
+             this.villageDistanceTracker.setSource(section, POI_DATA_SOURCE);
+         } else {
+             this.villageDistanceTracker.removeSource(section);
+         }
++        } // DivineMC - Regionized Chunk Ticking
+     }
+ 
+     @Override
+@@ -421,8 +424,10 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+ 
+     public int sectionsToVillage(final SectionPos sectionPos) {
+         // Paper start - rewrite chunk system
++        synchronized (this.villageDistanceTracker) { // DivineMC - Regionized Chunk Ticking - one tracker per level, reached from region workers
+         this.villageDistanceTracker.propagateUpdates();
+         return convertBetweenLevels(this.villageDistanceTracker.getLevel(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkSectionKey(sectionPos)));
++        } // DivineMC - Regionized Chunk Ticking
+         // Paper end - rewrite chunk system
+     }
+ 
+@@ -434,7 +439,9 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+ 
+     @Override
+     public void tick(final BooleanSupplier haveTime) {
++        synchronized (this.villageDistanceTracker) { // DivineMC - Regionized Chunk Ticking - one tracker per level, reached from region workers
+         this.villageDistanceTracker.propagateUpdates(); // Paper - rewrite chunk system
++        } // DivineMC - Regionized Chunk Ticking
+     }
+ 
+     @Override
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 6463b5d85f38295e2f540c8d3049b1b4c132c661..883a426469d792d7eeabb2b6aeabb04510299a7d 100644
+index 6463b5d85f38295e2f540c8d3049b1b4c132c661..e79bfb5a30eb9d00243d40889ff3b2906959928f 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1561,6 +1561,21 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -177,6 +177,16 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.concurrent.ConcurrentHashMap<>(); // Paper - Optimize explosions // DivineMC - Regionized Chunk Ticking - explosions run on region workers
+     public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos; // Paper - Faster redstone torch rapid clock removal; Move from Map in BlockRedstoneTorch to here
+     public io.papermc.paper.redstone.RedstoneWireTurbo turbo; // DivineMC - Parallel world ticking (moved to world)
++    // DivineMC start - Regionized Chunk Ticking - per-thread neighbor updates: one Eigencraft turbo per region worker
++    private final java.util.concurrent.ConcurrentHashMap<Thread, io.papermc.paper.redstone.RedstoneWireTurbo> divinemc$regionTurbos = new java.util.concurrent.ConcurrentHashMap<>();
++
++    public io.papermc.paper.redstone.@Nullable RedstoneWireTurbo divinemc$regionTurbo() {
++        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctPerThreadNeighborUpdates && Thread.currentThread() instanceof ca.spottedleaf.moonrise.common.util.TickThread.RegionTickThread) {
++            return this.divinemc$regionTurbos.computeIfAbsent(Thread.currentThread(), thread -> new io.papermc.paper.redstone.RedstoneWireTurbo((net.minecraft.world.level.block.RedstoneWireBlock) net.minecraft.world.level.block.Blocks.REDSTONE_WIRE));
++        }
++        return null;
++    }
++    // DivineMC end - Regionized Chunk Ticking - per-thread neighbor updates
+ 
+     // Purpur start - Add adjustable breeding cooldown to config
+     private com.google.common.cache.Cache<BreedingCooldownPair, Object> playerBreedingCooldowns;
+@@ -1561,6 +1571,21 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          // DivineMC end - Regionized Chunk Ticking - region workers create block entities too (e.g. a tree growing with a bee nest), queue them for the level thread
      }
  
@@ -213,6 +316,22 @@ index 6463b5d85f38295e2f540c8d3049b1b4c132c661..883a426469d792d7eeabb2b6aeabb045
      public void tickBlockEntities() {
          this.tickingBlockEntities = true;
          // DivineMC start - Regionized Chunk Ticking - synchronization fix
+diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecraft/world/level/block/RedstoneWireBlock.java
+index c640a413c9be2353ad6773d69014951f003b0344..a5a35840368659f815ff82f72c35330b7924b038 100644
+--- a/net/minecraft/world/level/block/RedstoneWireBlock.java
++++ b/net/minecraft/world/level/block/RedstoneWireBlock.java
+@@ -282,7 +282,10 @@ public class RedstoneWireBlock extends Block {
+                 source = pos.relative(orientation.getFront().getOpposite());
+             }
+             // DivineMC start - Parallel world ticking
+-            if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.enableParallelWorldTicking) {
++            final io.papermc.paper.redstone.RedstoneWireTurbo regionTurbo = worldIn.divinemc$regionTurbo(); // DivineMC - Regionized Chunk Ticking - per-thread neighbor updates
++            if (regionTurbo != null) {
++                regionTurbo.updateSurroundingRedstone(worldIn, pos, state, source);
++            } else if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.enableParallelWorldTicking) {
+                 worldIn.turbo.updateSurroundingRedstone(worldIn, pos, state, source);
+             } else {
+                 turbo.updateSurroundingRedstone(worldIn, pos, state, source);
 diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
 index 05a9b7e75d158c845f18f953ce00a95a3810c5e9..4213871d88b14d1bb213ca1641daa37fb2ca93df 100644
 --- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
