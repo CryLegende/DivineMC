@@ -282,6 +282,12 @@ public class DivineConfig {
         public static boolean enableRegionizedChunkTicking = false;
         public static int regionizedChunkTickingExecutorThreadCount = 4;
         public static int regionizedChunkTickingExecutorThreadPriority = Thread.NORM_PRIORITY + 2;
+        // SkyHand - full regionized ticking
+        public static boolean rctPerThreadNeighborUpdates = false;
+        public static boolean rctBlockEntities = false;
+        public static boolean rctParallelActivationRange = false;
+        public static int rctParallelActivationMinPlayers = 16;
+        public static boolean rctIncrementalTiles = false;
 
         // Async pathfinding settings
         public static boolean asyncPathfinding = true;
@@ -407,6 +413,21 @@ public class DivineConfig {
                 "The amount of threads to allocate to regionized chunk ticking.");
             regionizedChunkTickingExecutorThreadPriority = getInt(ConfigCategory.ASYNC.key("regionized-chunk-ticking.executor-thread-priority"), regionizedChunkTickingExecutorThreadPriority,
                 "Configures the thread priority of the executor");
+
+            // SkyHand start - full regionized ticking
+            rctPerThreadNeighborUpdates = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.per-thread-neighbor-updates"), rctPerThreadNeighborUpdates,
+                "Each region thread runs its own chain of neighbor (redstone, block shape) updates instead of waiting",
+                "for the chain of another region behind one lock per world.");
+            rctBlockEntities = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.block-entities"), rctBlockEntities,
+                "Tick block entities (hoppers, furnaces, spawners...) inside their region, on the region threads,",
+                "right after the region's entities, instead of all of them one by one on the world thread.");
+            rctParallelActivationRange = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.parallel-activation-range"), rctParallelActivationRange,
+                "Compute entity activation range for the players of a world on the region threads.");
+            rctParallelActivationMinPlayers = getInt(ConfigCategory.ASYNC.key("regionized-chunk-ticking.parallel-activation-min-players"), rctParallelActivationMinPlayers,
+                "Below this many players in a world the activation range stays on the world thread.");
+            rctIncrementalTiles = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.incremental-tiles"), rctIncrementalTiles,
+                "Rebuild the chunk tiles only when a chunk starts or stops ticking entities, instead of every tick.");
+            // SkyHand end - full regionized ticking
 
             if (!enableAutoAllocation && (regionizedChunkTickingExecutorThreadCount <= 1 || regionizedChunkTickingExecutorThreadCount > maxThreads)) {
                 LOGGER.warn("Invalid regionized chunk ticking thread count: {}, resetting to default (4)", regionizedChunkTickingExecutorThreadCount);

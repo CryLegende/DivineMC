@@ -1,0 +1,324 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Mon, 30 Nov 2026 18:33:31 +0100
+Subject: [PATCH] SkyHand: Full regionized ticking (prototype)
+
+Block entities tick inside their region on the region threads, each thread
+runs its own chain of neighbor updates instead of queueing behind one lock
+per world, entity activation range is computed per player on the region
+threads, and the chunk tiles are rebuilt only when a chunk starts or stops
+ticking entities. Every part has its own key under
+async.regionized-chunk-ticking (all false by default).
+
+diff --git a/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java b/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java
+index 4baf46256e90a87d684e57ff623076a8e9395f31..69241c8affe19fc38cda753a74ab6beb57a2f6e6 100644
+--- a/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java
++++ b/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java
+@@ -124,12 +124,14 @@ public abstract class BaseChunkSystemHooks implements ca.spottedleaf.moonrise.co
+     @Override
+     public void onChunkEntityTicking(final LevelChunk chunk, final ChunkHolder holder) {
+         ((ChunkSystemServerLevel)((ServerLevel)chunk.getLevel())).moonrise$getEntityTickingChunks().add(chunk);
++        ((ServerLevel)chunk.getLevel()).divinemc$entityTickingChunksVersion.incrementAndGet(); // DivineMC - Regionized Chunk Ticking
+         ((ChunkTickServerLevel)(ServerLevel)chunk.getLevel()).moonrise$markChunkForPlayerTicking(chunk); // Moonrise - chunk tick iteration
+     }
+ 
+     @Override
+     public void onChunkNotEntityTicking(final LevelChunk chunk, final ChunkHolder holder) {
+         ((ChunkSystemServerLevel)((ServerLevel)chunk.getLevel())).moonrise$getEntityTickingChunks().remove(chunk);
++        ((ServerLevel)chunk.getLevel()).divinemc$entityTickingChunksVersion.incrementAndGet(); // DivineMC - Regionized Chunk Ticking
+         ((ChunkTickServerLevel)(ServerLevel)chunk.getLevel()).moonrise$removeChunkForPlayerTicking(chunk); // Moonrise - chunk tick iteration
+     }
+ 
+diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
+index 91f8673a91e294678b75a8bdaae47b563bac19a9..f1bb0f3328e055f19e731594b366ad04cdcd1c5a 100644
+--- a/io/papermc/paper/entity/activation/ActivationRange.java
++++ b/io/papermc/paper/entity/activation/ActivationRange.java
+@@ -121,7 +121,7 @@ public final class ActivationRange {
+      *
+      * @param world
+      */
+-    public synchronized static void activateEntities(final Level world) { // DivineMC - Parallel world ticking
++    public static void activateEntities(final Level world) { // DivineMC - Parallel world ticking - no global lock: the boxes are local to each call
+         final int miscActivationRange = world.spigotConfig.miscActivationRange;
+         final int raiderActivationRange = world.spigotConfig.raiderActivationRange;
+         final int animalActivationRange = world.spigotConfig.animalActivationRange;
+@@ -142,46 +142,68 @@ public final class ActivationRange {
+         maxRange = Math.max(maxRange, villagerActivationRange);
+         maxRange = Math.min((world.spigotConfig.simulationDistance << 4) - 8, maxRange);
+ 
+-        for (final Player player : world.players()) {
+-            player.activatedTick = MinecraftServer.currentTick;
+-            if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+-                continue;
++        // DivineMC start - Regionized Chunk Ticking - activation boxes local to the call, players scanned in parallel
++        final int[] ranges = new int[ActivationType.values().length];
++        ranges[ActivationType.MISC.ordinal()] = miscActivationRange;
++        ranges[ActivationType.RAIDER.ordinal()] = raiderActivationRange;
++        ranges[ActivationType.ANIMAL.ordinal()] = animalActivationRange;
++        ranges[ActivationType.MONSTER.ordinal()] = monsterActivationRange;
++        ranges[ActivationType.WATER.ordinal()] = waterActivationRange;
++        ranges[ActivationType.FLYING_MONSTER.ordinal()] = flyingActivationRange;
++        ranges[ActivationType.VILLAGER.ordinal()] = villagerActivationRange;
++        final int finalMaxRange = maxRange;
++        final boolean tickMarkers = world.paperConfig().entities.markers.tick;
++        final List<? extends Player> players = world.players();
++        final int size = players.size();
++        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctParallelActivationRange
++            && size >= org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctParallelActivationMinPlayers
++            && world instanceof net.minecraft.server.level.ServerLevel serverLevel
++            && !(Thread.currentThread() instanceof ca.spottedleaf.moonrise.common.util.TickThread.RegionTickThread)) { // never wait on the region pool from inside it
++            // Every task only writes activatedTick (the same value from every task) and reads the entity lookup,
++            // which nothing in this level changes while the level thread waits here.
++            final Player[] array = players.toArray(new Player[0]);
++            final int workers = Math.min(org.bxteam.divinemc.config.DivineConfig.AsyncCategory.regionizedChunkTickingExecutorThreadCount, Math.max(1, array.length / 4));
++            final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
++            final java.util.concurrent.CompletableFuture<?>[] futures = new java.util.concurrent.CompletableFuture<?>[workers];
++            for (int w = 0; w < workers; w++) {
++                futures[w] = java.util.concurrent.CompletableFuture.runAsync(() -> org.bxteam.divinemc.async.rct.RegionizedChunkTicking.runInLevel(serverLevel, () -> {
++                    int index;
++                    while ((index = next.getAndIncrement()) < array.length) {
++                        activateAround(world, array[index], ranges, finalMaxRange, tickMarkers);
++                    }
++                }), org.bxteam.divinemc.async.rct.RegionizedChunkTicking.REGION_EXECUTOR);
+             }
++            for (final java.util.concurrent.CompletableFuture<?> future : futures) {
++                future.join();
++            }
++            return;
++        }
+ 
+-            final int worldHeight = world.getHeight();
+-            ActivationRange.maxBB = player.getBoundingBox().inflate(maxRange, worldHeight, maxRange);
+-            ActivationType.MISC.boundingBox = player.getBoundingBox().inflate(miscActivationRange, worldHeight, miscActivationRange);
+-            ActivationType.RAIDER.boundingBox = player.getBoundingBox().inflate(raiderActivationRange, worldHeight, raiderActivationRange);
+-            ActivationType.ANIMAL.boundingBox = player.getBoundingBox().inflate(animalActivationRange, worldHeight, animalActivationRange);
+-            ActivationType.MONSTER.boundingBox = player.getBoundingBox().inflate(monsterActivationRange, worldHeight, monsterActivationRange);
+-            ActivationType.WATER.boundingBox = player.getBoundingBox().inflate(waterActivationRange, worldHeight, waterActivationRange);
+-            ActivationType.FLYING_MONSTER.boundingBox = player.getBoundingBox().inflate(flyingActivationRange, worldHeight, flyingActivationRange);
+-            ActivationType.VILLAGER.boundingBox = player.getBoundingBox().inflate(villagerActivationRange, worldHeight, villagerActivationRange);
++        for (final Player player : players) {
++            activateAround(world, player, ranges, finalMaxRange, tickMarkers);
++        }
++    }
+ 
+-            final List<Entity> entities = world.getEntities((Entity) null, ActivationRange.maxBB, e -> true);
+-            final boolean tickMarkers = world.paperConfig().entities.markers.tick;
+-            for (final Entity entity : entities) {
+-                if (!tickMarkers && entity instanceof Marker) {
+-                    continue;
+-                }
++    private static void activateAround(final Level world, final Player player, final int[] ranges, final int maxRange, final boolean tickMarkers) {
++        player.activatedTick = MinecraftServer.currentTick;
++        if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
++            return;
++        }
+ 
+-                ActivationRange.activateEntity(entity);
++        final int worldHeight = world.getHeight();
++        final AABB playerBox = player.getBoundingBox();
++        final AABB[] boxes = new AABB[ranges.length];
++        for (int i = 0; i < ranges.length; i++) {
++            boxes[i] = playerBox.inflate(ranges[i], worldHeight, ranges[i]);
++        }
+ 
+-                // DivineMC start - Dynamic Activation of Brain
+-                if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabEnabled && entity.getType().dabEnabled && (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabDontEnableIfInWater || entity.getType().builtInRegistryHolder().is(net.minecraft.tags.EntityTypeTags.CAN_BREATHE_UNDER_WATER) || !entity.isInWaterOrRain())) { // TODO: review builtInRegistryHolder usage
+-                    if (!entity.activatedPriorityReset) {
+-                        entity.activatedPriorityReset = true;
+-                        entity.activatedPriority = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabMaximumActivationFrequency;
+-                    }
+-                    int squaredDistance = (int) player.distanceToSqr(entity);
+-                    entity.activatedPriority = squaredDistance > org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabStartDistanceSquared ?
+-                            Math.max(1, Math.min(squaredDistance >> org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabActivationDistanceMod, entity.activatedPriority)) :
+-                            1;
+-                } else {
+-                    entity.activatedPriority = 1;
+-                }
+-                // DivineMC end - Dynamic Activation of Brain
++        final List<Entity> entities = world.getEntities((Entity) null, playerBox.inflate(maxRange, worldHeight, maxRange), e -> true);
++        for (final Entity entity : entities) {
++            if (!tickMarkers && entity instanceof Marker) {
++                continue;
+             }
++
++            ActivationRange.activateEntity(entity, boxes);
+         }
+     }
+ 
+@@ -190,17 +212,18 @@ public final class ActivationRange {
+      *
+      * @param entity
+      */
+-    private static void activateEntity(final Entity entity) {
++    private static void activateEntity(final Entity entity, final AABB[] boxes) {
+         if (MinecraftServer.currentTick > entity.activatedTick) {
+             if (entity.defaultActivationState) {
+                 entity.activatedTick = MinecraftServer.currentTick;
+                 return;
+             }
+-            if (entity.activationType.boundingBox.intersects(entity.getBoundingBox())) {
++            if (boxes[entity.activationType.ordinal()].intersects(entity.getBoundingBox())) {
+                 entity.activatedTick = MinecraftServer.currentTick;
+             }
+         }
+     }
++    // DivineMC end - Regionized Chunk Ticking - activation boxes local to the call, players scanned in parallel
+ 
+     /**
+      * If an entity is not in range, do some more checks to see if we should
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..1d273b1882e8b44fb5fc465e4af6dd28d6f56af5 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -337,6 +337,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> loadedChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
+     private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> tickingChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
+     private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> entityTickingChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
++    public final java.util.concurrent.atomic.AtomicInteger divinemc$entityTickingChunksVersion = new java.util.concurrent.atomic.AtomicInteger(); // DivineMC - Regionized Chunk Ticking - tiles rebuilt only when this set changes
+ 
+     @Override
+     public final LevelChunk moonrise$getFullChunkIfLoaded(final int chunkX, final int chunkZ) {
+@@ -982,7 +983,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+                 // Regions and their block ticks are computed during the chunk-source tick; entities are ticked
+                 // here, after runBlockEvents, to preserve the vanilla phase order (block events -> entities)
+                 rct.tickEntitiesParallel();
+-                if (this.paperConfig().unsupportedSettings.ticking.blockEntities) { // Paper - option to disable ticking
++                if (this.paperConfig().unsupportedSettings.ticking.blockEntities && !rct.tickedBlockEntities()) { // Paper - option to disable ticking // DivineMC - Regionized Chunk Ticking - block entities ticked by the regions
+                     profiler.popPush("blockEntities");
+                     this.tickBlockEntities();
+                     profiler.pop();
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index 6463b5d85f38295e2f540c8d3049b1b4c132c661..883a426469d792d7eeabb2b6aeabb04510299a7d 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -1561,6 +1561,21 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+         // DivineMC end - Regionized Chunk Ticking - region workers create block entities too (e.g. a tree growing with a bee nest), queue them for the level thread
+     }
+ 
++    // DivineMC start - Regionized Chunk Ticking - block entities ticked by region workers
++    public void divinemc$mergePendingBlockEntityTickers() {
++        synchronized (this.pendingBlockEntityTickers) {
++            if (!this.pendingBlockEntityTickers.isEmpty()) {
++                this.blockEntityTickers.addAll(this.pendingBlockEntityTickers);
++                this.pendingBlockEntityTickers.clear();
++            }
++        }
++    }
++
++    public boolean divinemc$shouldTickBlockEntity(final TickingBlockEntity ticker) {
++        return !ticker.isRemoved() && this.shouldTickBlockPosFilterNull(ticker.getPos());
++    }
++    // DivineMC end - Regionized Chunk Ticking - block entities ticked by region workers
++
+     public void tickBlockEntities() {
+         this.tickingBlockEntities = true;
+         // DivineMC start - Regionized Chunk Ticking - synchronization fix
+diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+index 05a9b7e75d158c845f18f953ce00a95a3810c5e9..4213871d88b14d1bb213ca1641daa37fb2ca93df 100644
+--- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+@@ -18,9 +18,18 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private final Level level;
+     private final int maxChainedNeighborUpdates;
+-    private final ArrayDeque<CollectingNeighborUpdater.NeighborUpdates> stack = new ArrayDeque<>();
+-    private final List<CollectingNeighborUpdater.NeighborUpdates> addedThisLayer = new ArrayList<>();
+-    private int count = 0;
++    // DivineMC start - Regionized Chunk Ticking - per-thread neighbor updates
++    // Region workers of the same level used to queue behind one lock here: every neighbor update of every island waited
++    // for the chain running on another thread. Each thread now runs its own chain; a chain never leaves its thread, as
++    // with a single tick thread. With per-thread updates off, one shared state behind the lock, as before.
++    private static final class State {
++        private final ArrayDeque<CollectingNeighborUpdater.NeighborUpdates> stack = new ArrayDeque<>();
++        private final List<CollectingNeighborUpdater.NeighborUpdates> addedThisLayer = new ArrayList<>();
++        private int count = 0;
++    }
++    private final State shared = new State();
++    private final ThreadLocal<State> perThread = ThreadLocal.withInitial(State::new);
++    // DivineMC end - Regionized Chunk Ticking - per-thread neighbor updates
+     private @Nullable Consumer<BlockPos> debugListener;
+ 
+     public CollectingNeighborUpdater(final Level level, final int maxChainedNeighborUpdates) {
+@@ -65,51 +74,63 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+         this.addAndRun(pos, new CollectingNeighborUpdater.MultiNeighborUpdate(pos.immutable(), block, orientation, skipDirection));
+     }
+ 
+-    private synchronized void addAndRun(final BlockPos pos, final CollectingNeighborUpdater.NeighborUpdates update) { // DivineMC - Regionized Chunk Ticking - synchronized
+-        boolean runningAlready = this.count > 0;
+-        boolean tooManyUpdates = this.maxChainedNeighborUpdates >= 0 && this.count >= this.maxChainedNeighborUpdates;
+-        this.count++;
++    // DivineMC start - Regionized Chunk Ticking - per-thread neighbor updates
++    private void addAndRun(final BlockPos pos, final CollectingNeighborUpdater.NeighborUpdates update) {
++        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctPerThreadNeighborUpdates) {
++            this.addAndRun(this.perThread.get(), pos, update);
++            return;
++        }
++        synchronized (this) {
++            this.addAndRun(this.shared, pos, update);
++        }
++    }
++
++    private void addAndRun(final State state, final BlockPos pos, final CollectingNeighborUpdater.NeighborUpdates update) {
++        boolean runningAlready = state.count > 0;
++        boolean tooManyUpdates = this.maxChainedNeighborUpdates >= 0 && state.count >= this.maxChainedNeighborUpdates;
++        state.count++;
+         if (!tooManyUpdates) {
+             if (runningAlready) {
+-                this.addedThisLayer.add(update);
++                state.addedThisLayer.add(update);
+             } else {
+-                this.stack.push(update);
++                state.stack.push(update);
+             }
+-        } else if (this.count - 1 == this.maxChainedNeighborUpdates) {
++        } else if (state.count - 1 == this.maxChainedNeighborUpdates) {
+             LOGGER.error("Too many chained neighbor updates. Skipping the rest. First skipped position: {}", pos.toShortString());
+         }
+ 
+         if (!runningAlready) {
+-            this.runUpdates();
++            this.runUpdates(state);
+         }
+     }
+ 
+-    private synchronized void runUpdates() { // DivineMC - Regionized Chunk Ticking - synchronized
++    private void runUpdates(final State state) {
+         try {
+-            while (!this.stack.isEmpty() || !this.addedThisLayer.isEmpty()) {
+-                for (int i = this.addedThisLayer.size() - 1; i >= 0; i--) {
+-                    this.stack.push(this.addedThisLayer.get(i));
++            while (!state.stack.isEmpty() || !state.addedThisLayer.isEmpty()) {
++                for (int i = state.addedThisLayer.size() - 1; i >= 0; i--) {
++                    state.stack.push(state.addedThisLayer.get(i));
+                 }
+ 
+-                this.addedThisLayer.clear();
+-                CollectingNeighborUpdater.NeighborUpdates nextUpdates = this.stack.peek();
++                state.addedThisLayer.clear();
++                CollectingNeighborUpdater.NeighborUpdates nextUpdates = state.stack.peek();
+                 if (this.debugListener != null) {
+                     nextUpdates.forEachUpdatedPos(this.debugListener);
+                 }
+ 
+-                while (this.addedThisLayer.isEmpty()) {
++                while (state.addedThisLayer.isEmpty()) {
+                     if (!nextUpdates.runNext(this.level)) {
+-                        this.stack.pop();
++                        state.stack.pop();
+                         break;
+                     }
+                 }
+             }
+         } finally {
+-            this.stack.clear();
+-            this.addedThisLayer.clear();
+-            this.count = 0;
++            state.stack.clear();
++            state.addedThisLayer.clear();
++            state.count = 0;
+         }
+     }
++    // DivineMC end - Regionized Chunk Ticking - per-thread neighbor updates
+ 
+     private record FullNeighborUpdate(BlockState state, BlockPos pos, Block block, @Nullable Orientation orientation, boolean movedByPiston)
+         implements CollectingNeighborUpdater.NeighborUpdates {
