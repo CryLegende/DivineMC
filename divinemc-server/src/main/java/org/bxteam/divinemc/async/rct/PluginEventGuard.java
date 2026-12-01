@@ -64,12 +64,48 @@ public final class PluginEventGuard {
         private final LongAdder timeouts = new LongAdder();
         private final LongAdder nestedUnguarded = new LongAdder();
         private final AtomicLong nextWarn = new AtomicLong();
+        /** Per event class, per listener class (plugin-guard.report-handlers). */
+        private final ConcurrentHashMap<Class<?>, ConcurrentHashMap<Class<?>, Handler>> handlers = new ConcurrentHashMap<>();
 
         private Entry(final String name, final boolean parallel, final String reason) {
             this.name = name;
             this.parallel = parallel;
             this.reason = reason;
         }
+    }
+
+    /** One listener class's handlers of one event, for the report. */
+    private static final class Handler {
+        private final String name;
+        private final LongAdder calls = new LongAdder();
+        private final LongAdder contended = new LongAdder();
+        private final LongAdder waitNanos = new LongAdder();
+        private final LongAdder nested = new LongAdder();
+        private final LongAdder runNanos = new LongAdder();
+        private long lastCalls;
+        private long lastContended;
+        private long lastWait;
+        private long lastNested;
+        private long lastRun;
+
+        private Handler(final String name) {
+            this.name = name;
+        }
+
+        private void drain() {
+            this.lastCalls = this.calls.sumThenReset();
+            this.lastContended = this.contended.sumThenReset();
+            this.lastWait = this.waitNanos.sumThenReset();
+            this.lastNested = this.nested.sumThenReset();
+            this.lastRun = this.runNanos.sumThenReset();
+        }
+    }
+
+    private static Handler handler(final Entry entry, final RegisteredListener registration, final Event event) {
+        final ConcurrentHashMap<Class<?>, Handler> byListener = entry.handlers.computeIfAbsent(event.getClass(), k -> new ConcurrentHashMap<>());
+        final Class<?> listener = registration.getListener().getClass();
+        final Handler handler = byListener.get(listener);
+        return handler != null ? handler : byListener.computeIfAbsent(listener, l -> new Handler(l.getSimpleName() + " " + event.getEventName()));
     }
 
     /**
@@ -94,16 +130,26 @@ public final class PluginEventGuard {
 
     public static void call(final Entry entry, final RegisteredListener registration, final Event event) throws EventException {
         entry.calls.increment();
+        final Handler handler = DivineConfig.AsyncCategory.pluginGuardReportHandlers ? handler(entry, registration, event) : null;
+        if (handler != null) {
+            handler.calls.increment();
+        }
         final int[] held = HELD.get();
         boolean locked = entry.lock.tryLock();
         if (!locked) {
             entry.contended.increment();
+            if (handler != null) {
+                handler.contended.increment();
+            }
             if (held[0] > 0) {
                 // This thread is already inside a guarded plugin's handler (an event fired from an event). Waiting here
                 // while holding that plugin's lock could close a cycle with a thread doing the reverse (plugin A's
                 // handler firing an event to B on one thread, B's to A on another): never wait while holding a guard
                 // lock, run this nested handler as it would without the guard.
                 entry.nestedUnguarded.increment();
+                if (handler != null) {
+                    handler.nested.increment();
+                }
             } else {
                 final long start = System.nanoTime();
                 try {
@@ -112,6 +158,9 @@ public final class PluginEventGuard {
                     Thread.currentThread().interrupt();
                 }
                 entry.waitNanos.add(System.nanoTime() - start);
+                if (handler != null) {
+                    handler.waitNanos.add(System.nanoTime() - start);
+                }
                 if (!locked) {
                     entry.timeouts.increment();
                     warnTimeout(entry, event);
@@ -121,9 +170,13 @@ public final class PluginEventGuard {
         if (locked) {
             held[0]++;
         }
+        final long runStart = handler != null ? System.nanoTime() : 0L;
         try {
             registration.callEvent(event);
         } finally {
+            if (handler != null) {
+                handler.runNanos.add(System.nanoTime() - runStart);
+            }
             if (locked) {
                 held[0]--;
                 entry.lock.unlock();
@@ -202,12 +255,29 @@ public final class PluginEventGuard {
             final long waited = entry.waitNanos.sumThenReset();
             final long timeouts = entry.timeouts.sumThenReset();
             final long nested = entry.nestedUnguarded.sumThenReset();
+            final List<Handler> handlers = new ArrayList<>();
+            for (final ConcurrentHashMap<Class<?>, Handler> byListener : entry.handlers.values()) {
+                for (final Handler handler : byListener.values()) {
+                    handler.drain();
+                    if (handler.lastCalls > 0) {
+                        handlers.add(handler);
+                    }
+                }
+            }
             if (entry.parallel || calls == 0 || shown >= 12) {
                 continue;
             }
             shown++;
             sb.append("\n  ").append(entry.name).append(": ").append(calls).append(", ").append(contended).append(", ")
                 .append(String.format(Locale.ROOT, "%.1f ms", waited / 1e6)).append(", ").append(nested).append(", ").append(timeouts);
+            // with plugin-guard.report-handlers: the handlers that held or waited for the lock the longest
+            handlers.sort(Comparator.comparingLong((Handler h) -> h.lastWait + h.lastRun).reversed());
+            for (int i = 0; i < handlers.size() && i < 8; i++) {
+                final Handler h = handlers.get(i);
+                sb.append("\n      ").append(h.name).append(": ").append(h.lastCalls).append(", ").append(h.lastContended).append(", ")
+                    .append(String.format(Locale.ROOT, "%.1f ms", h.lastWait / 1e6)).append(", ").append(h.lastNested)
+                    .append(String.format(Locale.ROOT, ", ran %.1f ms", h.lastRun / 1e6));
+            }
         }
         if (shown > 0) {
             LOGGER.info(sb.toString());

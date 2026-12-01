@@ -295,6 +295,7 @@ public class DivineConfig {
         public static List<String> pluginGuardParallelPlugins = new java.util.ArrayList<>();
         public static int pluginGuardTimeoutMs = 50;
         public static int pluginGuardReportMinutes = 0;
+        public static boolean pluginGuardReportHandlers = false;
 
         // Async pathfinding settings
         public static boolean asyncPathfinding = true;
@@ -452,6 +453,9 @@ public class DivineConfig {
                 "A handler waiting longer than this for its plugin's lock runs without it (never freezes the server) and is logged.");
             pluginGuardReportMinutes = getInt(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.report-minutes"), pluginGuardReportMinutes,
                 "Every N minutes, log the guarded plugins that waited the most (0 = off).");
+            pluginGuardReportHandlers = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.report-handlers"), pluginGuardReportHandlers,
+                "With the report, list under each plugin the listeners and events that waited or ran the longest (measures every",
+                "guarded call: for diagnosis, leave off otherwise).");
             org.bxteam.divinemc.async.rct.PluginEventGuard.reset();
             // SkyHand end - full regionized ticking
 
