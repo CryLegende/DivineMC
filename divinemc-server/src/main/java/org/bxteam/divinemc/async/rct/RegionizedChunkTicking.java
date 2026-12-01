@@ -90,6 +90,12 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     private boolean blockEntitiesThisTick;
     private boolean tickedBlockEntities;
     // SkyHand end - full regionized ticking
+    // SkyHand start - scheduled ticks and block events per region
+    private final Long2IntOpenHashMap tickRegionOfTile = new Long2IntOpenHashMap();
+    private final Long2IntOpenHashMap tickRegionOwner = new Long2IntOpenHashMap();
+    private int tickRegionCount;
+    private int tickRegionsVersion = -1;
+    // SkyHand end - scheduled ticks and block events per region
     private final RollingLongBuffer tileTimes = new RollingLongBuffer(PROBE_TICKS);
     private final RollingLongBuffer regionTimes = new RollingLongBuffer(PROBE_TICKS);
     private ObjectArrayList<Tile>[] phases;
@@ -129,7 +135,94 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
         }
         this.phases = this.tilesByColor;
         this.tileOwner.defaultReturnValue(-1);
+        this.tickRegionOfTile.defaultReturnValue(-1); // SkyHand - scheduled ticks and block events per region
+        this.tickRegionOwner.defaultReturnValue(-1); // SkyHand - scheduled ticks and block events per region
     }
+
+    // SkyHand start - scheduled ticks and block events per region
+    /**
+     * Groups the tiles (8x8 chunks) holding block ticking chunks, where scheduled ticks and block events run, into
+     * regions: tiles touching each other (diagonals included) share a region, so two regions are always at least one
+     * free tile (128 blocks) apart and never reach each other's blocks. Chunks kept loaded without players (spawn chunks,
+     * chunk loaders) and the block ticking ring around the players are covered too. Rebuilt only when a tile gains its
+     * first or loses its last block ticking chunk.
+     *
+     * @return the number of regions (scheduled ticks and block events run in parallel only when 2 or more are busy)
+     */
+    public int prepareTickRegions() {
+        final Long2IntOpenHashMap tickingTiles = this.level.divinemc$tickingTiles;
+        synchronized (tickingTiles) {
+            final int version = this.level.divinemc$tickingTilesVersion;
+            if (version == this.tickRegionsVersion) {
+                return this.tickRegionCount;
+            }
+            this.tickRegionsVersion = version;
+            this.tickRegionOfTile.clear();
+            this.tickRegionOwner.clear();
+            int count = 0;
+            for (final it.unimi.dsi.fastutil.longs.LongIterator iterator = tickingTiles.keySet().iterator(); iterator.hasNext(); ) {
+                this.tickRegionOwner.put(iterator.nextLong(), count++);
+            }
+            final UnionFind groups = new UnionFind(count);
+            for (final ObjectIterator<Long2IntMap.Entry> iterator = this.tickRegionOwner.long2IntEntrySet().fastIterator(); iterator.hasNext(); ) {
+                final Long2IntMap.Entry entry = iterator.next();
+                final int tileX = CoordinateUtils.getChunkX(entry.getLongKey());
+                final int tileZ = CoordinateUtils.getChunkZ(entry.getLongKey());
+                for (final int[] offset : FORWARD_NEIGHBOURS) {
+                    final int neighbour = this.tickRegionOwner.get(CoordinateUtils.getChunkKey(tileX + offset[0], tileZ + offset[1]));
+                    if (neighbour != -1) {
+                        groups.union(entry.getIntValue(), neighbour);
+                    }
+                }
+            }
+            final int[] regionOfRoot = new int[count];
+            Arrays.fill(regionOfRoot, -1);
+            int regions = 0;
+            for (final ObjectIterator<Long2IntMap.Entry> iterator = this.tickRegionOwner.long2IntEntrySet().fastIterator(); iterator.hasNext(); ) {
+                final Long2IntMap.Entry entry = iterator.next();
+                final int root = groups.find(entry.getIntValue());
+                if (regionOfRoot[root] == -1) {
+                    regionOfRoot[root] = regions++;
+                }
+                this.tickRegionOfTile.put(entry.getLongKey(), regionOfRoot[root]);
+            }
+            return this.tickRegionCount = regions;
+        }
+    }
+
+    private static final int[][] FORWARD_NEIGHBOURS = {{1, -1}, {1, 0}, {1, 1}, {0, 1}};
+
+    /** Region of a position for this level tick (see {@link #prepareTickRegions()}), -1 outside every region. */
+    public int tickRegionOf(final net.minecraft.core.BlockPos pos) {
+        return this.tickRegionOfTile.get(CoordinateUtils.getChunkKey((pos.getX() >> 4) >> TILE_SHIFT, (pos.getZ() >> 4) >> TILE_SHIFT));
+    }
+
+    public int tickRegionCount() {
+        return this.tickRegionCount;
+    }
+
+    /** Runs {@code task} for every region index on the region threads (largest first is unknown: plain work queue), then returns. */
+    public void runRegions(final int regions, final java.util.function.IntConsumer task) {
+        final AtomicInteger next = new AtomicInteger();
+        final int workers = Math.min(regions, regionizedChunkTickingExecutorThreadCount);
+        final CompletableFuture<?>[] futures = new CompletableFuture<?>[workers];
+        for (int worker = 0; worker < workers; worker++) {
+            futures[worker] = CompletableFuture.runAsync(() -> runInLevel(this.level, () -> {
+                int region;
+                while ((region = next.getAndIncrement()) < regions) {
+                    try {
+                        task.accept(region);
+                    } catch (final Throwable throwable) {
+                        LOGGER.error("Exception while ticking scheduled ticks or block events of region {} in {}", region, this.level, throwable);
+                    }
+                }
+            }), REGION_EXECUTOR);
+        }
+        for (final CompletableFuture<?> future : futures) {
+            future.join();
+        }
+    }
+    // SkyHand end - scheduled ticks and block events per region
 
     @Override
     protected void iterateTickingChunksFaster(final @NotNull CompletableFuture<Void> spawns) {

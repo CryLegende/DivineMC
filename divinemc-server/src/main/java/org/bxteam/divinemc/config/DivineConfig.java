@@ -288,6 +288,8 @@ public class DivineConfig {
         public static boolean rctParallelActivationRange = false;
         public static int rctParallelActivationMinPlayers = 16;
         public static boolean rctIncrementalTiles = false;
+        public static boolean rctScheduledTicksPerRegion = false;
+        public static boolean rctBlockEventsPerRegion = false;
         public static boolean pluginGuardEnabled = true;
         public static boolean pluginGuardTrustFolia = true;
         public static List<String> pluginGuardParallelPlugins = new java.util.ArrayList<>();
@@ -432,6 +434,13 @@ public class DivineConfig {
                 "Below this many players in a world the activation range stays on the world thread.");
             rctIncrementalTiles = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.incremental-tiles"), rctIncrementalTiles,
                 "Rebuild the chunk tiles only when a chunk starts or stops ticking entities, instead of every tick.");
+            rctScheduledTicksPerRegion = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.scheduled-ticks-per-region"), rctScheduledTicksPerRegion,
+                "Run the scheduled block and fluid ticks (redstone, repeaters, observers, water, lava...) of each region (group of",
+                "ticking chunks, at least 128 blocks from any other) on the region threads, each region in the vanilla order.",
+                "A tick with a command block due runs the vanilla way, on the world thread.");
+            rctBlockEventsPerRegion = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.block-events-per-region"), rctBlockEventsPerRegion,
+                "Run the block events (pistons, note blocks, bells, chests opening...) of each region on the region threads,",
+                "each region in the vanilla order.");
             pluginGuardEnabled = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.enabled"), pluginGuardEnabled,
                 "Events fired on world and region threads reach a plugin's handlers one at a time, as on a single tick thread,",
                 "unless the plugin is listed below or declares folia-supported. Minecraft's own work stays parallel.");

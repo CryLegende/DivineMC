@@ -1,0 +1,484 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 1 Dec 2026 01:00:50 +0100
+Subject: [PATCH] SkyHand: Scheduled ticks and block events per region
+
+
+diff --git a/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java b/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java
+index 69241c8affe19fc38cda753a74ab6beb57a2f6e6..a43fd6a9ae9bc74b8121ab676122acfd8bbffd30 100644
+--- a/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java
++++ b/ca/spottedleaf/moonrise/paper/util/BaseChunkSystemHooks.java
+@@ -110,6 +110,7 @@ public abstract class BaseChunkSystemHooks implements ca.spottedleaf.moonrise.co
+     @Override
+     public void onChunkTicking(final LevelChunk chunk, final ChunkHolder holder) {
+         ((ChunkSystemServerLevel)((ServerLevel)chunk.getLevel())).moonrise$getTickingChunks().add(chunk);
++        ((ServerLevel)chunk.getLevel()).divinemc$chunkTicking(chunk.getPos(), true); // SkyHand - scheduled ticks and block events per region
+         if (!((ChunkSystemLevelChunk)chunk).moonrise$isPostProcessingDone()) {
+             chunk.postProcessGeneration((ServerLevel)chunk.getLevel());
+         }
+@@ -119,6 +120,7 @@ public abstract class BaseChunkSystemHooks implements ca.spottedleaf.moonrise.co
+     @Override
+     public void onChunkNotTicking(final LevelChunk chunk, final ChunkHolder holder) {
+         ((ChunkSystemServerLevel)((ServerLevel)chunk.getLevel())).moonrise$getTickingChunks().remove(chunk);
++        ((ServerLevel)chunk.getLevel()).divinemc$chunkTicking(chunk.getPos(), false); // SkyHand - scheduled ticks and block events per region
+     }
+ 
+     @Override
+diff --git a/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java b/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
+index 71a531436d078ae91dd454aff4abf1d74fd7d832..ff7beaafa610ce7bc9ab2c90fd20ee54fc097e28 100644
+--- a/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
++++ b/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
+@@ -11,23 +11,24 @@ import net.minecraft.world.level.block.LevelEvent;
+ 
+ public class DefaultDispenseItemBehavior implements DispenseItemBehavior {
+     private static final int DEFAULT_ACCURACY = 6;
+-    private Direction direction; // Paper - cache facing direction
++    // SkyHand - scheduled ticks per region - no facing cached on the instance: one behaviour serves every dispenser and
++    // dropper of the server, several regions dispense at once (source.state() is the dispenser's state, fixed per call)
+ 
+     @Override
+     public final ItemStack dispense(final BlockSource source, final ItemStack dispensed) {
+-        this.direction = source.state().getValue(DispenserBlock.FACING); // Paper - cache facing direction
++        final Direction direction = source.state().getValue(DispenserBlock.FACING); // Paper - cache facing direction // SkyHand
+         ItemStack result = this.execute(source, dispensed);
+         this.playSound(source);
+-        this.playAnimation(source, this.direction); // Paper - cache facing direction
++        this.playAnimation(source, direction); // Paper - cache facing direction // SkyHand
+         return result;
+     }
+ 
+     protected ItemStack execute(final BlockSource source, final ItemStack dispensed) {
+-        // Paper - cache facing direction
++        final Direction direction = source.state().getValue(DispenserBlock.FACING); // SkyHand - scheduled ticks per region
+         Position position = DispenserBlock.getDispensePosition(source);
+         ItemStack itemStack = dispensed.split(1);
+         // CraftBukkit start
+-        if (!DefaultDispenseItemBehavior.spawnItem(source.level(), itemStack, 6, this.direction, position, source)) {
++        if (!DefaultDispenseItemBehavior.spawnItem(source.level(), itemStack, 6, direction, position, source)) {
+             dispensed.grow(1);
+         }
+         // CraftBukkit end
+diff --git a/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java b/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java
+index be66295d5dbbb8f1e80c9518f042824afe90ce29..81e8fff391aac0246178d024a2d7651f0202238d 100644
+--- a/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java
++++ b/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java
+@@ -3,15 +3,18 @@ package net.minecraft.core.dispenser;
+ import net.minecraft.world.level.block.LevelEvent;
+ 
+ public abstract class OptionalDispenseItemBehavior extends DefaultDispenseItemBehavior {
+-    private boolean success = true;
++    // SkyHand start - scheduled ticks per region - one behaviour instance serves every dispenser of the server,
++    // dispensers of several regions fire at once: each thread keeps its own result
++    private final ThreadLocal<Boolean> success = ThreadLocal.withInitial(() -> Boolean.TRUE);
+ 
+     public boolean isSuccess() {
+-        return this.success;
++        return this.success.get();
+     }
+ 
+     public void setSuccess(final boolean success) {
+-        this.success = success;
++        this.success.set(success);
+     }
++    // SkyHand end - scheduled ticks per region
+ 
+     @Override
+     protected void playSound(final BlockSource source) {
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 223a78be988a347acda285f48c8a3f54a5efeab8..2a13b82a58b9ee68b7d378d89c7f2ccb9b79d441 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -338,6 +338,25 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> tickingChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
+     private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> entityTickingChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
+     public final java.util.concurrent.atomic.AtomicInteger divinemc$entityTickingChunksVersion = new java.util.concurrent.atomic.AtomicInteger(); // DivineMC - Regionized Chunk Ticking - tiles rebuilt only when this set changes
++    // SkyHand start - scheduled ticks and block events per region - block ticking chunks (where scheduled ticks and block
++    // events run) counted per 8x8-chunk tile; the version changes only when a tile gains its first or loses its last one
++    public final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap divinemc$tickingTiles = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
++    public int divinemc$tickingTilesVersion; // guarded by divinemc$tickingTiles
++
++    public void divinemc$chunkTicking(final net.minecraft.world.level.ChunkPos pos, final boolean ticking) {
++        final long tile = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(pos.x() >> 3, pos.z() >> 3);
++        synchronized (this.divinemc$tickingTiles) {
++            if (ticking) {
++                if (this.divinemc$tickingTiles.addTo(tile, 1) == 0) {
++                    this.divinemc$tickingTilesVersion++;
++                }
++            } else if (this.divinemc$tickingTiles.addTo(tile, -1) <= 1) {
++                this.divinemc$tickingTiles.remove(tile);
++                this.divinemc$tickingTilesVersion++;
++            }
++        }
++    }
++    // SkyHand end - scheduled ticks and block events per region
+ 
+     @Override
+     public final LevelChunk moonrise$getFullChunkIfLoaded(final int chunkX, final int chunkZ) {
+@@ -938,11 +957,26 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         profiler.push("tickPending");
+         if (!this.isDebug() && runs) {
+             long tick = this.getGameTime();
++            // SkyHand start - scheduled ticks and block events per region
++            final int tickRegions = org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctScheduledTicksPerRegion
++                && this.chunkSource instanceof org.bxteam.divinemc.async.rct.RegionizedChunkTicking rctTicks ? rctTicks.prepareTickRegions() : 0;
++            if (tickRegions > 1) {
++                final org.bxteam.divinemc.async.rct.RegionizedChunkTicking rct = (org.bxteam.divinemc.async.rct.RegionizedChunkTicking) this.chunkSource;
++                profiler.push("blockTicks");
++                this.blockTicks.tickRegions(tick, paperConfig().environment.maxBlockTicks, this::tickBlock, rct::tickRegionOf, tickRegions, rct::runRegions,
++                    block -> block instanceof net.minecraft.world.level.block.CommandBlock);
++                profiler.popPush("fluidTicks");
++                this.fluidTicks.tickRegions(tick, paperConfig().environment.maxFluidTicks, this::tickFluid, rct::tickRegionOf, tickRegions, rct::runRegions,
++                    fluid -> false);
++                profiler.pop();
++            } else {
++            // SkyHand end - scheduled ticks and block events per region
+             profiler.push("blockTicks");
+             this.blockTicks.tick(tick, paperConfig().environment.maxBlockTicks, this::tickBlock); // Paper - configurable max block ticks
+             profiler.popPush("fluidTicks");
+             this.fluidTicks.tick(tick, paperConfig().environment.maxFluidTicks, this::tickFluid); // Paper - configurable max fluid ticks
+             profiler.pop();
++            } // SkyHand - scheduled ticks and block events per region
+         }
+ 
+         profiler.popPush("raid");
+@@ -2273,6 +2307,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+ 
+     @Override
+     public void blockEvent(final BlockPos pos, final Block block, final int b0, final int b1) {
++        // SkyHand start - scheduled ticks and block events per region - while a region runs its block events, the events it
++        // triggers in its own area join its queue, as they join the level's queue in vanilla
++        final RegionBlockEvents regional = this.divinemc$regionBlockEvents.get();
++        if (regional != null && regional.rct().tickRegionOf(pos) == regional.region()) {
++            regional.queue().add(new BlockEventData(pos, block, b0, b1));
++            return;
++        }
++        // SkyHand end - scheduled ticks and block events per region
+         // DivineMC start - Regionized Chunk Ticking - pistons and note blocks are triggered from region workers (pressure plates, tripwires)
+         synchronized (this.blockEvents) {
+             this.blockEvents.add(new BlockEventData(pos, block, b0, b1));
+@@ -2280,7 +2322,110 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         // DivineMC end - Regionized Chunk Ticking - pistons and note blocks are triggered from region workers (pressure plates, tripwires)
+     }
+ 
++    // SkyHand start - scheduled ticks and block events per region
++    private record RegionBlockEvents(org.bxteam.divinemc.async.rct.RegionizedChunkTicking rct, int region,
++                                     it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet<BlockEventData> queue) {
++    }
++
++    private final ThreadLocal<RegionBlockEvents> divinemc$regionBlockEvents = new ThreadLocal<>();
++
++    /**
++     * Runs the queued block events (pistons, note blocks, bells...) per region in parallel, each region in the
++     * vanilla order (first in, first out, with the events it triggers appended to its own queue). Returns false, with
++     * nothing done, when an event lies outside every region: the vanilla loop then runs them all.
++     */
++    private boolean divinemc$runBlockEventsPerRegion(final org.bxteam.divinemc.async.rct.RegionizedChunkTicking rct) {
++        final int regions = rct.prepareTickRegions();
++        if (regions < 2 || this.blockEvents.isEmpty()) {
++            return false;
++        }
++        @SuppressWarnings("unchecked")
++        final it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet<BlockEventData>[] queues = new it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet[regions];
++        final it.unimi.dsi.fastutil.ints.IntArrayList busy = new it.unimi.dsi.fastutil.ints.IntArrayList();
++        final List<BlockEventData> notTicking = new ArrayList<>();
++        for (final BlockEventData eventData : this.blockEvents) {
++            if (!this.shouldTickBlocksAt(eventData.pos())) {
++                notTicking.add(eventData); // the vanilla loop would only put it back in the queue, in this order
++                continue;
++            }
++            final int region = rct.tickRegionOf(eventData.pos());
++            if (region < 0) {
++                org.bxteam.divinemc.async.rct.RegionTickStats.EVENTS_SERIAL_OUTSIDE.increment();
++                return false;
++            }
++            it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet<BlockEventData> queue = queues[region];
++            if (queue == null) {
++                queues[region] = queue = new it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet<>();
++                busy.add(region);
++            }
++            queue.add(eventData);
++        }
++        if (busy.size() < 2) {
++            return false; // one busy region: the vanilla loop runs it on the level thread, same order
++        }
++        org.bxteam.divinemc.async.rct.RegionTickStats.EVENTS_PARALLEL.increment();
++        this.blockEvents.clear();
++        this.blockEventsToReschedule.clear();
++        this.blockEventsToReschedule.addAll(notTicking);
++        @SuppressWarnings("unchecked")
++        final List<BlockEventData>[] rescheduled = new List[busy.size()];
++        rct.runRegions(busy.size(), index -> {
++            final int region = busy.getInt(index);
++            final it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet<BlockEventData> queue = queues[region];
++            final List<BlockEventData> later = new ArrayList<>();
++            this.divinemc$regionBlockEvents.set(new RegionBlockEvents(rct, region, queue));
++            try {
++                while (!queue.isEmpty()) {
++                    this.divinemc$runBlockEvent(queue.removeFirst(), later);
++                }
++            } finally {
++                this.divinemc$regionBlockEvents.remove();
++            }
++            rescheduled[index] = later;
++        });
++        for (final List<BlockEventData> later : rescheduled) {
++            if (later != null) {
++                this.blockEventsToReschedule.addAll(later);
++            }
++        }
++        // events a region triggered away from itself while the regions ran: run them as the vanilla loop would
++        while (!this.blockEvents.isEmpty()) {
++            org.bxteam.divinemc.async.rct.RegionTickStats.EVENTS_LATE.increment();
++            this.divinemc$runBlockEvent(this.blockEvents.removeFirst(), this.blockEventsToReschedule);
++        }
++        this.blockEvents.addAll(this.blockEventsToReschedule);
++        return true;
++    }
++
++    private void divinemc$runBlockEvent(final BlockEventData eventData, final List<BlockEventData> reschedule) {
++        if (this.shouldTickBlocksAt(eventData.pos())) {
++            if (this.doBlockEvent(eventData)) {
++                this.server
++                    .getPlayerList()
++                    .broadcast(
++                        null,
++                        eventData.pos().getX(),
++                        eventData.pos().getY(),
++                        eventData.pos().getZ(),
++                        64.0,
++                        this.dimension(),
++                        new ClientboundBlockEventPacket(eventData.pos(), eventData.block(), eventData.paramA(), eventData.paramB())
++                    );
++            }
++        } else {
++            reschedule.add(eventData);
++        }
++    }
++    // SkyHand end - scheduled ticks and block events per region
++
+     private void runBlockEvents() {
++        // SkyHand start - scheduled ticks and block events per region
++        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctBlockEventsPerRegion
++            && this.chunkSource instanceof org.bxteam.divinemc.async.rct.RegionizedChunkTicking rct
++            && this.divinemc$runBlockEventsPerRegion(rct)) {
++            return;
++        }
++        // SkyHand end - scheduled ticks and block events per region
+         this.blockEventsToReschedule.clear();
+ 
+         while (!this.blockEvents.isEmpty()) {
+diff --git a/net/minecraft/world/item/crafting/RecipeCache.java b/net/minecraft/world/item/crafting/RecipeCache.java
+index 08438b48f15912cae0ae56d9d2ec2baf880efd27..f30caf55b7e14fc0bfef227b505d2f262762d0d5 100644
+--- a/net/minecraft/world/item/crafting/RecipeCache.java
++++ b/net/minecraft/world/item/crafting/RecipeCache.java
+@@ -16,7 +16,7 @@ public class RecipeCache {
+         this.entries = new RecipeCache.Entry[capacity];
+     }
+ 
+-    public Optional<RecipeHolder<CraftingRecipe>> get(final ServerLevel level, final CraftingInput input) {
++    public synchronized Optional<RecipeHolder<CraftingRecipe>> get(final ServerLevel level, final CraftingInput input) { // SkyHand - scheduled ticks per region: crafters of several regions share this cache
+         if (input.isEmpty()) {
+             return Optional.empty();
+         }
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index e79bfb5a30eb9d00243d40889ff3b2906959928f..c86df3ed72c87a5adc98b736150b6e20358617df 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -141,7 +141,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     private final RegistryAccess registryAccess;
+     private final DamageSources damageSources;
+     private final PalettedContainerFactory palettedContainerFactory;
+-    private long subTickCount;
++    private final java.util.concurrent.atomic.AtomicLong subTickCount = new java.util.concurrent.atomic.AtomicLong(); // SkyHand - region threads schedule ticks at once: each one gets its own number, in scheduling order per thread
+ 
+     // CraftBukkit start
+     public final io.papermc.paper.antixray.ChunkPacketBlockController chunkPacketBlockController; // Paper - Anti-Xray
+@@ -176,6 +176,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     public static @Nullable BlockPos lastPhysicsProblem; // Spigot
+     public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.concurrent.ConcurrentHashMap<>(); // Paper - Optimize explosions // DivineMC - Regionized Chunk Ticking - explosions run on region workers
+     public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos; // Paper - Faster redstone torch rapid clock removal; Move from Map in BlockRedstoneTorch to here
++    public final Object divinemc$redstoneTorchLock = new Object(); // SkyHand - scheduled ticks per region: torches of several regions share redstoneUpdateInfos
+     public io.papermc.paper.redstone.RedstoneWireTurbo turbo; // DivineMC - Parallel world ticking (moved to world)
+     // DivineMC start - Regionized Chunk Ticking - per-thread neighbor updates: one Eigencraft turbo per region worker
+     private final java.util.concurrent.ConcurrentHashMap<Thread, io.papermc.paper.redstone.RedstoneWireTurbo> divinemc$regionTurbos = new java.util.concurrent.ConcurrentHashMap<>();
+@@ -2287,7 +2288,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+ 
+     @Override
+     public long nextSubTickCount() {
+-        return this.subTickCount++;
++        return this.subTickCount.getAndIncrement(); // SkyHand
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/level/block/RedstoneTorchBlock.java b/net/minecraft/world/level/block/RedstoneTorchBlock.java
+index e6680b9bfa001e6c00598256f13d4e74b64dc32c..c587c100cde2d05be954d98bfa07383d624d2567 100644
+--- a/net/minecraft/world/level/block/RedstoneTorchBlock.java
++++ b/net/minecraft/world/level/block/RedstoneTorchBlock.java
+@@ -62,6 +62,7 @@ public class RedstoneTorchBlock extends BaseTorchBlock {
+     protected void tick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
+         boolean neighborSignal = this.hasNeighborSignal(level, pos, state);
+         // Paper start - Faster redstone torch rapid clock removal
++        synchronized (level.divinemc$redstoneTorchLock) { // SkyHand - scheduled ticks per region
+         java.util.ArrayDeque<RedstoneTorchBlock.Toggle> toggles = level.redstoneUpdateInfos;
+         if (toggles != null) {
+             RedstoneTorchBlock.Toggle curr;
+@@ -69,6 +70,7 @@ public class RedstoneTorchBlock extends BaseTorchBlock {
+                 toggles.poll();
+             }
+         }
++        } // SkyHand - scheduled ticks per region
+         // Paper end - Faster redstone torch rapid clock removal
+ 
+         if (state.getValue(LIT)) {
+@@ -139,6 +141,14 @@ public class RedstoneTorchBlock extends BaseTorchBlock {
+     }
+ 
+     private static boolean isToggledTooFrequently(final Level level, final BlockPos pos, final boolean add) {
++        // SkyHand start - scheduled ticks per region
++        synchronized (level.divinemc$redstoneTorchLock) {
++            return isToggledTooFrequently0(level, pos, add);
++        }
++    }
++
++    private static boolean isToggledTooFrequently0(final Level level, final BlockPos pos, final boolean add) {
++        // SkyHand end - scheduled ticks per region
+         // Paper start - Faster redstone torch rapid clock removal
+         java.util.ArrayDeque<RedstoneTorchBlock.Toggle> toggles = level.redstoneUpdateInfos;
+         if (toggles == null) {
+diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/ticks/LevelTicks.java
+index 9accbd86b0e8ae035774ca3527ad9b04d9ad58fd..50c8a8d70ad58188f1e6b6d02fe354e94f40fffd 100644
+--- a/net/minecraft/world/ticks/LevelTicks.java
++++ b/net/minecraft/world/ticks/LevelTicks.java
+@@ -229,6 +229,12 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+ 
+     @Override
+     public boolean willTickThisTick(final BlockPos pos, final T type) {
++        // SkyHand start - scheduled ticks per region - inside a region run, only that region's remaining ticks count
++        final RegionRun<T> run = this.regionRun.get();
++        if (run != null) {
++            return run.willTick(ScheduledTick.probe(type, pos));
++        }
++        // SkyHand end - scheduled ticks per region
+         this.calculateTickSetIfNeeded();
+         return this.toRunThisTickSet.contains(ScheduledTick.probe(type, pos));
+     }
+@@ -313,4 +319,119 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+     private interface PosAndContainerConsumer<T> {
+         void accept(long pos, LevelChunkTicks<T> container);
+     }
++
++    // SkyHand start - scheduled ticks per region
++    // The world's due scheduled ticks are collected as always, then split by region keeping their order (trigger
++    // tick, priority, scheduling order): each region runs its own share on a region thread, in exactly the order vanilla
++    // would have run them, and regions (at least 128 blocks apart) never touch each other's blocks. When one due tick lies
++    // outside every region, the whole tick runs serially as before.
++    private final ThreadLocal<RegionRun<T>> regionRun = new ThreadLocal<>();
++
++    public interface RegionRunner {
++        /** Runs {@code task} for every region index in parallel and returns once all have finished. */
++        void run(int regions, java.util.function.IntConsumer task);
++    }
++
++    private static final class RegionRun<T> {
++        private final List<ScheduledTick<T>> ticks;
++        private int next;
++        private Set<ScheduledTick<?>> remaining;
++
++        private RegionRun(final List<ScheduledTick<T>> ticks) {
++            this.ticks = ticks;
++        }
++
++        /** Same lazy set as calculateTickSetIfNeeded, limited to this region's ticks not run yet. */
++        private boolean willTick(final ScheduledTick<?> probe) {
++            if (this.remaining == null) {
++                this.remaining = new ObjectOpenCustomHashSet<>(ScheduledTick.UNIQUE_TICK_HASH);
++                for (int i = this.next; i < this.ticks.size(); i++) {
++                    this.remaining.add(this.ticks.get(i));
++                }
++            }
++            return this.remaining.contains(probe);
++        }
++    }
++
++    /**
++     * Collects this tick's due scheduled ticks and runs them per region in parallel.
++     *
++     * @param regionOf region index of a position, -1 outside every region
++     * @param serialOnly types whose ticks must run on the level thread (command blocks run commands that reach anywhere):
++     *                   one of them due this tick makes the whole tick serial
++     */
++    public void tickRegions(final long currentTick, final int maxTicksToProcess, final BiConsumer<BlockPos, T> output,
++                            final java.util.function.ToIntFunction<BlockPos> regionOf, final int regions, final RegionRunner runner,
++                            final java.util.function.Predicate<T> serialOnly) {
++        final ProfilerFiller profiler = Profiler.get();
++        profiler.push("collect");
++        this.collectTicks(currentTick, maxTicksToProcess, profiler);
++        profiler.popPush("run");
++        final List<ScheduledTick<T>> due = new ArrayList<>(this.toRunThisTickCount.get());
++        ScheduledTick<T> polled;
++        while ((polled = this.toRunThisTick.poll()) != null) {
++            due.add(polled);
++        }
++        @SuppressWarnings("unchecked")
++        final List<ScheduledTick<T>>[] parts = new List[regions];
++        final List<List<ScheduledTick<T>>> busy = new ArrayList<>();
++        boolean parallel = regions > 1;
++        for (int i = 0; parallel && i < due.size(); i++) {
++            final ScheduledTick<T> tick = due.get(i);
++            if (serialOnly.test(tick.type())) {
++                parallel = false;
++                org.bxteam.divinemc.async.rct.RegionTickStats.SCHEDULED_SERIAL_COMMAND.increment();
++                break;
++            }
++            final int region = regionOf.applyAsInt(tick.pos());
++            if (region < 0 || region >= regions) {
++                parallel = false;
++                org.bxteam.divinemc.async.rct.RegionTickStats.SCHEDULED_SERIAL_OUTSIDE.increment();
++                break;
++            }
++            List<ScheduledTick<T>> part = parts[region];
++            if (part == null) {
++                parts[region] = part = new ArrayList<>();
++                busy.add(part);
++            }
++            part.add(tick);
++        }
++        // one busy region (or none): the level thread runs it, exactly as before
++        if (parallel && busy.size() > 1) {
++            org.bxteam.divinemc.async.rct.RegionTickStats.SCHEDULED_PARALLEL.increment();
++            runner.run(busy.size(), index -> this.runRegion(busy.get(index), output));
++        } else {
++            this.runSerially(due, output);
++        }
++        profiler.popPush("cleanup");
++        this.cleanupAfterTick();
++        profiler.pop();
++    }
++
++    private void runRegion(final List<ScheduledTick<T>> part, final BiConsumer<BlockPos, T> output) {
++        final RegionRun<T> run = new RegionRun<>(part);
++        this.regionRun.set(run);
++        try {
++            for (int i = 0; i < part.size(); i++) {
++                final ScheduledTick<T> entry = part.get(i);
++                run.next = i + 1;
++                this.toRunThisTickCount.decrementAndGet();
++                if (run.remaining != null) {
++                    run.remaining.remove(entry);
++                }
++                output.accept(entry.pos(), entry.type());
++            }
++        } finally {
++            this.regionRun.remove();
++        }
++    }
++
++    /** runCollectedTicks over an already drained list (same order, same bookkeeping). */
++    private void runSerially(final List<ScheduledTick<T>> due, final BiConsumer<BlockPos, T> output) {
++        for (int i = 0; i < due.size(); i++) {
++            this.toRunThisTick.add(due.get(i));
++        }
++        this.runCollectedTicks(output);
++    }
++    // SkyHand end - scheduled ticks per region
+ }

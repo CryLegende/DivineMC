@@ -212,5 +212,9 @@ public final class PluginEventGuard {
         if (shown > 0) {
             LOGGER.info(sb.toString());
         }
+        final String regions = RegionTickStats.reportAndReset(minutes);
+        if (regions != null) {
+            LOGGER.info(regions);
+        }
     }
 }
