@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 1 Dec 2026 01:23:18 +0100
+Subject: [PATCH] SkyHand: Entity UUIDs per thread
+
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 88b5419fbeeb856a4a04ee7f97f11624381e5c2c..ac116a8dae4e50e9e2fa756ac9dce06aeb449924 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -202,6 +202,11 @@ public abstract class Entity
+         // Paper - replace random
+     }
+     // Paper end - Share random for entities to make them more random
++    // SkyHand start - UUIDs per thread - entities are created on several region threads at once: drawn from the shared
++    // random (not thread-safe), two of them could get the same UUID and the second one was refused (an item lost)
++    private static final ThreadLocal<RandomSource> DIVINEMC_UUID_RANDOM = ThreadLocal.withInitial(
++        () -> new ca.spottedleaf.moonrise.common.util.ThreadUnsafeRandom(net.minecraft.world.level.levelgen.RandomSupport.generateUniqueSeed()));
++    // SkyHand end - UUIDs per thread
+     public org.bukkit.event.entity.CreatureSpawnEvent.@Nullable SpawnReason spawnReason; // Paper - Entity#getEntitySpawnReason
+ 
+     private volatile org.bukkit.craftbukkit.entity.@Nullable CraftEntity bukkitEntity; // Paper - Folia schedulers - volatile
+@@ -589,7 +594,7 @@ public abstract class Entity
+         this.maxAirTicks = level == null || this.getDefaultMaxAirSupply() != Entity.TOTAL_AIR_SUPPLY ? this.getDefaultMaxAirSupply() : this.level.purpurConfig.drowningAirTicks; // Purpur - Drowning Settings
+         // Purpur start - Add toggle for RNG manipulation
+         this.random = level == null || level.purpurConfig.entitySharedRandom ? SHARED_RANDOM : RandomSource.create();
+-        this.uuid = Mth.createInsecureUUID(this.random);
++        this.uuid = Mth.createInsecureUUID(this.random == SHARED_RANDOM ? DIVINEMC_UUID_RANDOM.get() : this.random); // SkyHand - UUIDs per thread
+         this.stringUUID = this.uuid.toString();
+         // Purpur end - Add toggle for RNG manipulation
+         this.position = Vec3.ZERO;
