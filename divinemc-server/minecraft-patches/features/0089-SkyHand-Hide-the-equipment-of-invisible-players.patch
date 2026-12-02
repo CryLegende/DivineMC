@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 2 Dec 2026 23:19:42 +0100
+Subject: [PATCH] SkyHand: Hide the equipment of invisible players
+
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 2718ea4e4ff8eafac0a5c2b3e8cd91fb57528bc5..c90159d11da61f0ff04eaf6934a60fb924a1922c 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -76,6 +76,7 @@ public class ServerEntity {
+     private boolean wasRiding;
+     private boolean wasOnGround;
+     private boolean skyhand$movedSinceFullSync = true; // SkyHand - Do not resend the position of a still entity the client cannot move
++    private int skyhand$hiddenSlots; // SkyHand - Hide the equipment of invisible players
+     private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
+     private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
+ 
+@@ -101,6 +102,7 @@ public class ServerEntity {
+         this.lastSentYHeadRot = Mth.packDegrees(entity.getYHeadRot());
+         this.wasOnGround = entity.onGround();
+         this.trackedDataValues = entity.getEntityData().getNonDefaultValues();
++        this.skyhand$hiddenSlots = org.bxteam.divinemc.util.InvisibleEquipment.hiddenSlots(entity); // SkyHand - Hide the equipment of invisible players
+     }
+ 
+     // Paper start - fix desync when a player is added to the tracker
+@@ -301,6 +303,7 @@ public class ServerEntity {
+             this.forceStateResync = false; // Paper - fix desync when a player is added to the tracker
+         }
+ 
++        this.skyhand$hiddenSlots = org.bxteam.divinemc.util.InvisibleEquipment.sendChanges(this.entity, this.skyhand$hiddenSlots, this.synchronizer); // SkyHand - Hide the equipment of invisible players
+         this.tickCount++;
+         if (this.entity.syncVelocity) {
+             // CraftBukkit start - Create PlayerVelocity event
+@@ -484,10 +487,11 @@ public class ServerEntity {
+ 
+         if (this.entity instanceof LivingEntity livingEntity) {
+             List<Pair<EquipmentSlot, ItemStack>> slots = Lists.newArrayList();
++            final int skyhand$hiddenSlots = org.bxteam.divinemc.util.InvisibleEquipment.hiddenSlots(livingEntity); // SkyHand - Hide the equipment of invisible players
+ 
+             for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+                 ItemStack itemStack = livingEntity.getItemBySlot(slot);
+-                if (!itemStack.isEmpty()) {
++                if (!itemStack.isEmpty() && !org.bxteam.divinemc.util.InvisibleEquipment.isHidden(skyhand$hiddenSlots, slot)) { // SkyHand - Hide the equipment of invisible players
+                     slots.add(Pair.of(slot, itemStack.copy()));
+                 }
+             }
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 9a566c2b89adab1341ede66c3354b5d262ec6941..802d979911652eccb039b5c7f4ae214dc0c9c39f 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -3817,7 +3817,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         this.updatePlayersWithNewEquipment((ServerLevel)this.level(), itemsToSend);
+     }
+ 
+-    private void updatePlayersWithNewEquipment(final ServerLevel level, final List<Pair<EquipmentSlot, ItemStack>> itemsToSend) {
++    private void updatePlayersWithNewEquipment(final ServerLevel level, List<Pair<EquipmentSlot, ItemStack>> itemsToSend) { // SkyHand - Hide the equipment of invisible players
++        // SkyHand start - Hide the equipment of invisible players
++        if (org.bxteam.divinemc.util.InvisibleEquipment.hiddenSlots(this) != 0) {
++            itemsToSend = new java.util.ArrayList<>(itemsToSend);
++            if (org.bxteam.divinemc.util.InvisibleEquipment.dropHidden(this, itemsToSend)) {
++                return;
++            }
++        }
++        // SkyHand end - Hide the equipment of invisible players
+         level.getChunkSource().sendToTrackingPlayers(this, new ClientboundSetEquipmentPacket(this.getId(), itemsToSend, true)); // Paper - data sanitization
+     }
+ 

@@ -17,6 +17,7 @@ import org.bxteam.divinemc.region.buffered.BufferedRegionFileFlusher;
 import org.bxteam.divinemc.region.linear.LinearImplementation;
 import org.bxteam.divinemc.region.linear.LinearRegionFileFlusher;
 import org.bxteam.divinemc.util.IdleGhosts;
+import org.bxteam.divinemc.util.InvisibleEquipment;
 import org.jetbrains.annotations.Nullable;
 import org.simpleyaml.configuration.ConfigurationSection;
 import org.simpleyaml.configuration.comments.CommentType;
@@ -1115,6 +1116,10 @@ public class DivineConfig {
         public static long idleGhostsIdleMillis = 60_000L;
         public static List<String> idleGhostsZones = new ArrayList<>();
 
+        // Hide the equipment of invisible players
+        public static boolean invisibleEquipmentEnabled = false;
+        public static List<String> invisibleEquipmentSlots = new ArrayList<>(Arrays.asList("head", "chest", "legs", "feet", "mainhand", "offhand"));
+
         // No chat reports
         public static boolean noChatReportsEnabled = false;
         public static boolean noChatReportsAddQueryData = true;
@@ -1152,6 +1157,7 @@ public class DivineConfig {
             networkSettings();
             chunkSendPacing();
             idleGhosts();
+            invisiblePlayerEquipment();
             noChatReports();
             protocols();
             raytraceCulling();
@@ -1231,6 +1237,19 @@ public class DivineConfig {
                 }
             }
             IdleGhosts.setZones(zones);
+        }
+
+        private static void invisiblePlayerEquipment() {
+            invisibleEquipmentEnabled = getBoolean(ConfigCategory.NETWORK.key("invisible-player-equipment.enabled"), invisibleEquipmentEnabled,
+                "When enabled, other players see the slots below of an invisible player (potion effect or plugin) as empty: they",
+                "are left out of his spawn data, sent empty once when he turns invisible, not sent while he stays invisible, and",
+                "his real items are sent once when he becomes visible again. Nothing is sent again periodically. His own inventory,",
+                "mobs and armor stands are unchanged. Takes effect at once on /divinemc reload.");
+            invisibleEquipmentSlots = getStringList(ConfigCategory.NETWORK.key("invisible-player-equipment.slots"), invisibleEquipmentSlots,
+                "Slots shown empty: head, chest, legs, feet, mainhand, offhand.");
+            for (String unknown : InvisibleEquipment.setSlots(invisibleEquipmentSlots)) {
+                LOGGER.warn("Unknown equipment slot \"{}\" in {}", unknown, ConfigCategory.NETWORK.key("invisible-player-equipment.slots"));
+            }
         }
 
         private static void noChatReports() {
