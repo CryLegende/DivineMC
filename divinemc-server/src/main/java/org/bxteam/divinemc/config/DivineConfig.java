@@ -441,7 +441,8 @@ public class DivineConfig {
             rctScheduledTicksPerRegion = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.scheduled-ticks-per-region"), rctScheduledTicksPerRegion,
                 "Run the scheduled block and fluid ticks (redstone, repeaters, observers, water, lava...) of each region (group of",
                 "ticking chunks, at least 128 blocks from any other) on the region threads, each region in the vanilla order.",
-                "A tick with a command block due runs the vanilla way, on the world thread.");
+                "A tick with a command block due runs the vanilla way, on the world thread. When a plugin replaced a world's",
+                "scheduled ticks, they run per region only if the plugin guard runs that plugin in parallel.");
             rctBlockEventsPerRegion = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.block-events-per-region"), rctBlockEventsPerRegion,
                 "Run the block events (pistons, note blocks, bells, chests opening...) of each region on the region threads,",
                 "each region in the vanilla order.");

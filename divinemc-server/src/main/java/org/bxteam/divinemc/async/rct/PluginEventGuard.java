@@ -1,6 +1,7 @@
 package org.bxteam.divinemc.async.rct;
 
 import ca.spottedleaf.moonrise.common.util.TickThread;
+import io.papermc.paper.plugin.provider.classloader.ConfiguredPluginClassLoader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -45,6 +46,8 @@ public final class PluginEventGuard {
     private static final Logger LOGGER = LoggerFactory.getLogger("DivineMC Plugin Guard");
     private static final Pattern FOLIA_SUPPORTED = Pattern.compile("(?m)^folia-supported:\\s*['\"]?true['\"]?\\s*$");
     private static final Map<Plugin, Entry> ENTRIES = new ConcurrentHashMap<>();
+    /** LevelTicks subclasses seen, with the decision last logged for each (see levelTicksMayRunPerRegion). */
+    private static final Map<Class<?>, Boolean> LEVEL_TICKS_DECISIONS = new ConcurrentHashMap<>();
     private static final AtomicLong NEXT_REPORT = new AtomicLong();
     private static final long WARN_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
     /** Guard locks this thread holds right now (handlers of guarded plugins on the stack). */
@@ -185,9 +188,58 @@ public final class PluginEventGuard {
         reportIfDue();
     }
 
+    /**
+     * Whether a world's scheduled ticks, replaced by an instance of {@code type} (a LevelTicks subclass, whose tick override
+     * wraps the ticker), may run per region, its wrapper then running on several region threads at once. A server class
+     * may. A plugin's class (loaded by the plugin's class loader or by a loader under it) may when the guard runs that
+     * plugin's handlers in parallel: guard off, folia-supported, or listed in parallel-plugins. A class from anywhere else
+     * may not. Each decision is logged once.
+     */
+    public static boolean levelTicksMayRunPerRegion(final Class<?> type) {
+        final ClassLoader loaderOfType = type.getClassLoader();
+        if (loaderOfType == PluginEventGuard.class.getClassLoader()) {
+            return true;
+        }
+        String owner = null;
+        boolean parallel = false;
+        String reason = null;
+        for (ClassLoader loader = loaderOfType; loader != null; loader = loader.getParent()) {
+            if (loader instanceof ConfiguredPluginClassLoader pluginLoader) {
+                final Plugin plugin = pluginLoader.getPlugin();
+                if (plugin != null) {
+                    owner = plugin.getName();
+                    if (!DivineConfig.AsyncCategory.pluginGuardEnabled) {
+                        parallel = true;
+                        reason = "plugin guard off";
+                    } else {
+                        final Entry entry = ENTRIES.computeIfAbsent(plugin, PluginEventGuard::create);
+                        parallel = entry.parallel;
+                        reason = entry.reason;
+                    }
+                }
+                break;
+            }
+        }
+        final Boolean logged = LEVEL_TICKS_DECISIONS.get(type);
+        if (logged == null || logged != parallel) {
+            LEVEL_TICKS_DECISIONS.put(type, parallel);
+            if (owner == null) {
+                LOGGER.info("{} replaces a world's scheduled ticks and comes from neither the server nor a plugin: they stay on the world thread.", type.getName());
+            } else if (parallel) {
+                LOGGER.info("{} from {} replaces a world's scheduled ticks: with scheduled-ticks-per-region they run per region, its ticker on the region threads ({}).",
+                    type.getName(), owner, reason);
+            } else {
+                LOGGER.info("{} from {} replaces a world's scheduled ticks: they stay on the world thread while {} is guarded. Once its ticker is checked thread-safe, list {} in async.regionized-chunk-ticking.plugin-guard.parallel-plugins.",
+                    type.getName(), owner, owner, owner);
+            }
+        }
+        return parallel;
+    }
+
     /** Forgets every plugin's decision (config reload, plugin reload). */
     public static void reset() {
         ENTRIES.clear();
+        LEVEL_TICKS_DECISIONS.clear();
         NEXT_REPORT.set(0L);
     }
 

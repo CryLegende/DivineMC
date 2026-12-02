@@ -1,0 +1,134 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Thu, 3 Dec 2026 00:20:02 +0100
+Subject: [PATCH] SkyHand: Scheduled ticks per region keep LevelTicks overrides
+
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 2a13b82a58b9ee68b7d378d89c7f2ccb9b79d441..672f4992b46161c93db4a1956cf8231787e0653b 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -963,10 +963,10 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             if (tickRegions > 1) {
+                 final org.bxteam.divinemc.async.rct.RegionizedChunkTicking rct = (org.bxteam.divinemc.async.rct.RegionizedChunkTicking) this.chunkSource;
+                 profiler.push("blockTicks");
+-                this.blockTicks.tickRegions(tick, paperConfig().environment.maxBlockTicks, this::tickBlock, rct::tickRegionOf, tickRegions, rct::runRegions,
++                this.blockTicks.tickPerRegion(tick, paperConfig().environment.maxBlockTicks, this::tickBlock, rct::tickRegionOf, tickRegions, rct::runRegions,
+                     block -> block instanceof net.minecraft.world.level.block.CommandBlock);
+                 profiler.popPush("fluidTicks");
+-                this.fluidTicks.tickRegions(tick, paperConfig().environment.maxFluidTicks, this::tickFluid, rct::tickRegionOf, tickRegions, rct::runRegions,
++                this.fluidTicks.tickPerRegion(tick, paperConfig().environment.maxFluidTicks, this::tickFluid, rct::tickRegionOf, tickRegions, rct::runRegions,
+                     fluid -> false);
+                 profiler.pop();
+             } else {
+@@ -2369,7 +2369,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         this.blockEventsToReschedule.addAll(notTicking);
+         @SuppressWarnings("unchecked")
+         final List<BlockEventData>[] rescheduled = new List[busy.size()];
+-        rct.runRegions(busy.size(), index -> {
++        rct.runRegions(busy.toIntArray(), index -> {
+             final int region = busy.getInt(index);
+             final it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet<BlockEventData> queue = queues[region];
+             final List<BlockEventData> later = new ArrayList<>();
+diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/ticks/LevelTicks.java
+index 50c8a8d70ad58188f1e6b6d02fe354e94f40fffd..b25618aa5194a567fff284524024a1ba1d3373ff 100644
+--- a/net/minecraft/world/ticks/LevelTicks.java
++++ b/net/minecraft/world/ticks/LevelTicks.java
+@@ -90,6 +90,15 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+     }
+ 
+     public void tick(final long currentTick, final int maxTicksToProcess, final BiConsumer<BlockPos, T> output) {
++        // SkyHand start - scheduled ticks per region - tickPerRegion reaches the regions through this method, so a subclass
++        // overriding it still wraps the ticker it passes here
++        final RegionPlan<T> plan = this.regionPlan.get();
++        if (plan != null) {
++            this.regionPlan.remove();
++            this.tickRegions(currentTick, maxTicksToProcess, output, plan);
++            return;
++        }
++        // SkyHand end - scheduled ticks per region
+         ProfilerFiller profiler = Profiler.get();
+         profiler.push("collect");
+         this.collectTicks(currentTick, maxTicksToProcess, profiler);
+@@ -326,10 +335,15 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+     // would have run them, and regions (at least 128 blocks apart) never touch each other's blocks. When one due tick lies
+     // outside every region, the whole tick runs serially as before.
+     private final ThreadLocal<RegionRun<T>> regionRun = new ThreadLocal<>();
++    private final ThreadLocal<RegionPlan<T>> regionPlan = new ThreadLocal<>();
+ 
+     public interface RegionRunner {
+-        /** Runs {@code task} for every region index in parallel and returns once all have finished. */
+-        void run(int regions, java.util.function.IntConsumer task);
++        /** Runs {@code task} for every index of {@code regions} (the region each task runs) in parallel and returns once all have finished. */
++        void run(int[] regions, java.util.function.IntConsumer task);
++    }
++
++    private record RegionPlan<T>(java.util.function.ToIntFunction<BlockPos> regionOf, int regions, RegionRunner runner,
++                                 java.util.function.Predicate<T> serialOnly) {
+     }
+ 
+     private static final class RegionRun<T> {
+@@ -354,15 +368,35 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+     }
+ 
+     /**
+-     * Collects this tick's due scheduled ticks and runs them per region in parallel.
++     * Ticks like {@link #tick}, running this tick's due scheduled ticks per region in parallel. The call goes through
++     * {@link #tick}: a subclass that overrides it to wrap the ticker (a plugin counting the blocks scheduled ticks change)
++     * keeps doing so, and its wrapper then runs on the region threads. A subclass from a plugin that the plugin guard keeps
++     * on one thread at a time ticks serially.
+      *
+      * @param regionOf region index of a position, -1 outside every region
+      * @param serialOnly types whose ticks must run on the level thread (command blocks run commands that reach anywhere):
+      *                   one of them due this tick makes the whole tick serial
+      */
+-    public void tickRegions(final long currentTick, final int maxTicksToProcess, final BiConsumer<BlockPos, T> output,
+-                            final java.util.function.ToIntFunction<BlockPos> regionOf, final int regions, final RegionRunner runner,
+-                            final java.util.function.Predicate<T> serialOnly) {
++    public void tickPerRegion(final long currentTick, final int maxTicksToProcess, final BiConsumer<BlockPos, T> output,
++                              final java.util.function.ToIntFunction<BlockPos> regionOf, final int regions, final RegionRunner runner,
++                              final java.util.function.Predicate<T> serialOnly) {
++        if (this.getClass() != LevelTicks.class && !org.bxteam.divinemc.async.rct.PluginEventGuard.levelTicksMayRunPerRegion(this.getClass())) {
++            org.bxteam.divinemc.async.rct.RegionTickStats.SCHEDULED_SERIAL_GUARDED.increment();
++            this.tick(currentTick, maxTicksToProcess, output);
++            return;
++        }
++        this.regionPlan.set(new RegionPlan<>(regionOf, regions, runner, serialOnly));
++        try {
++            this.tick(currentTick, maxTicksToProcess, output);
++        } finally {
++            this.regionPlan.remove();
++        }
++    }
++
++    private void tickRegions(final long currentTick, final int maxTicksToProcess, final BiConsumer<BlockPos, T> output, final RegionPlan<T> plan) {
++        final java.util.function.ToIntFunction<BlockPos> regionOf = plan.regionOf();
++        final int regions = plan.regions();
++        final java.util.function.Predicate<T> serialOnly = plan.serialOnly();
+         final ProfilerFiller profiler = Profiler.get();
+         profiler.push("collect");
+         this.collectTicks(currentTick, maxTicksToProcess, profiler);
+@@ -375,6 +409,7 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+         @SuppressWarnings("unchecked")
+         final List<ScheduledTick<T>>[] parts = new List[regions];
+         final List<List<ScheduledTick<T>>> busy = new ArrayList<>();
++        final it.unimi.dsi.fastutil.ints.IntArrayList busyRegions = new it.unimi.dsi.fastutil.ints.IntArrayList();
+         boolean parallel = regions > 1;
+         for (int i = 0; parallel && i < due.size(); i++) {
+             final ScheduledTick<T> tick = due.get(i);
+@@ -393,13 +428,14 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+             if (part == null) {
+                 parts[region] = part = new ArrayList<>();
+                 busy.add(part);
++                busyRegions.add(region);
+             }
+             part.add(tick);
+         }
+         // one busy region (or none): the level thread runs it, exactly as before
+         if (parallel && busy.size() > 1) {
+             org.bxteam.divinemc.async.rct.RegionTickStats.SCHEDULED_PARALLEL.increment();
+-            runner.run(busy.size(), index -> this.runRegion(busy.get(index), output));
++            plan.runner().run(busyRegions.toIntArray(), index -> this.runRegion(busy.get(index), output));
+         } else {
+             this.runSerially(due, output);
+         }

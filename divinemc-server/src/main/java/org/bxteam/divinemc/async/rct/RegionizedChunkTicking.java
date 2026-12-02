@@ -95,6 +95,11 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     private final Long2IntOpenHashMap tickRegionOwner = new Long2IntOpenHashMap();
     private int tickRegionCount;
     private int tickRegionsVersion = -1;
+    /** With -Ddivinemc.rct.checkOwnership: the region whose scheduled ticks or block events this thread runs. */
+    private static final ThreadLocal<TickRegion> CURRENT_TICK_REGION = new ThreadLocal<>();
+
+    private record TickRegion(RegionizedChunkTicking rct, int region) {
+    }
     // SkyHand end - scheduled ticks and block events per region
     private final RollingLongBuffer tileTimes = new RollingLongBuffer(PROBE_TICKS);
     private final RollingLongBuffer regionTimes = new RollingLongBuffer(PROBE_TICKS);
@@ -201,19 +206,29 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
         return this.tickRegionCount;
     }
 
-    /** Runs {@code task} for every region index on the region threads (largest first is unknown: plain work queue), then returns. */
-    public void runRegions(final int regions, final java.util.function.IntConsumer task) {
+    /**
+     * Runs {@code task} for every index of {@code regions} (the region each task runs) on the region threads (largest
+     * first is unknown: plain work queue), then returns.
+     */
+    public void runRegions(final int[] regions, final java.util.function.IntConsumer task) {
         final AtomicInteger next = new AtomicInteger();
-        final int workers = Math.min(regions, regionizedChunkTickingExecutorThreadCount);
+        final int workers = Math.min(regions.length, regionizedChunkTickingExecutorThreadCount);
         final CompletableFuture<?>[] futures = new CompletableFuture<?>[workers];
         for (int worker = 0; worker < workers; worker++) {
             futures[worker] = CompletableFuture.runAsync(() -> runInLevel(this.level, () -> {
-                int region;
-                while ((region = next.getAndIncrement()) < regions) {
+                int index;
+                while ((index = next.getAndIncrement()) < regions.length) {
+                    if (CHECK_OWNERSHIP) {
+                        CURRENT_TICK_REGION.set(new TickRegion(this, regions[index]));
+                    }
                     try {
-                        task.accept(region);
+                        task.accept(index);
                     } catch (final Throwable throwable) {
-                        LOGGER.error("Exception while ticking scheduled ticks or block events of region {} in {}", region, this.level, throwable);
+                        LOGGER.error("Exception while ticking scheduled ticks or block events of region {} in {}", regions[index], this.level, throwable);
+                    } finally {
+                        if (CHECK_OWNERSHIP) {
+                            CURRENT_TICK_REGION.remove();
+                        }
                     }
                 }
             }), REGION_EXECUTOR);
@@ -911,6 +926,7 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     public static void checkOwnership(final Level level, final int chunkX, final int chunkZ) {
         final Tile own = CURRENT_TILE.get();
         if (own == null || own.level != level) {
+            checkTickRegionOwnership(level, chunkX, chunkZ); // SkyHand - scheduled ticks and block events per region
             return;
         }
         final int tileX = chunkX >> TILE_SHIFT;
@@ -926,6 +942,27 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
             LOGGER.warn("Regionized chunk ticking ownership violation", trace);
         }
     }
+
+    // SkyHand start - scheduled ticks and block events per region
+    /** A write from a region's scheduled ticks or block events into another region's tiles (tiles of no region are free). */
+    private static void checkTickRegionOwnership(final Level level, final int chunkX, final int chunkZ) {
+        final TickRegion own = CURRENT_TICK_REGION.get();
+        if (own == null || own.rct.level != level) {
+            return;
+        }
+        final int region = own.rct.tickRegionOfTile.get(CoordinateUtils.getChunkKey(chunkX >> TILE_SHIFT, chunkZ >> TILE_SHIFT));
+        if (region < 0 || region == own.region) {
+            return;
+        }
+        final Throwable trace = new Throwable("write from tick region " + own.region + " into tick region " + region
+            + " (chunk " + chunkX + "," + chunkZ + ") in " + level);
+        final StackTraceElement[] stack = trace.getStackTrace();
+        final String site = stack.length > 2 ? stack[1] + " <- " + stack[2] : String.valueOf(stack.length);
+        if (REPORTED_VIOLATIONS.putIfAbsent(site, Boolean.TRUE) == null) {
+            LOGGER.warn("Regionized chunk ticking ownership violation", trace);
+        }
+    }
+    // SkyHand end - scheduled ticks and block events per region
 
     private static int color(final int tileX, final int tileZ) {
         return (tileX & 1) | ((tileZ & 1) << 1);
