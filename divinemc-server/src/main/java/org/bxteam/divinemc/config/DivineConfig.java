@@ -1120,6 +1120,12 @@ public class DivineConfig {
         public static boolean invisibleEquipmentEnabled = false;
         public static List<String> invisibleEquipmentSlots = new ArrayList<>(Arrays.asList("head", "chest", "legs", "feet", "mainhand", "offhand"));
 
+        // Movement level of detail
+        public static boolean movementLodEnabled = false;
+        public static int movementLodDistance = 32;
+        public static double movementLodDistanceSquared = 32.0D * 32.0D;
+        public static int movementLodFactor = 3;
+
         // No chat reports
         public static boolean noChatReportsEnabled = false;
         public static boolean noChatReportsAddQueryData = true;
@@ -1158,6 +1164,7 @@ public class DivineConfig {
             chunkSendPacing();
             idleGhosts();
             invisiblePlayerEquipment();
+            movementLevelOfDetail();
             noChatReports();
             protocols();
             raytraceCulling();
@@ -1250,6 +1257,21 @@ public class DivineConfig {
             for (String unknown : InvisibleEquipment.setSlots(invisibleEquipmentSlots)) {
                 LOGGER.warn("Unknown equipment slot \"{}\" in {}", unknown, ConfigCategory.NETWORK.key("invisible-player-equipment.slots"));
             }
+        }
+
+        private static void movementLevelOfDetail() {
+            movementLodEnabled = getBoolean(ConfigCategory.NETWORK.key("movement-lod.enabled"), movementLodEnabled,
+                "When enabled, players farther than distance from a mob get one of its movement updates (moves, rotations, head",
+                "rotation, velocity) out of factor, as one move carrying the path walked since their last one: their client follows",
+                "the same path and nothing drifts. A player coming near, or a mob that stops, gets its exact position at once.",
+                "Nearer players get every update as before. Players, mobs ridden by or carrying anything, mobs leashed to a player,",
+                "items, experience orbs, falling blocks, TNT, projectiles, armor stands and displays are never affected.",
+                "Takes effect at once on /divinemc reload.");
+            movementLodDistance = Math.max(0, getInt(ConfigCategory.NETWORK.key("movement-lod.distance"), movementLodDistance,
+                "Blocks from the mob beyond which a player gets fewer of its movement updates."));
+            movementLodDistanceSquared = (double) movementLodDistance * movementLodDistance;
+            movementLodFactor = Math.clamp(getInt(ConfigCategory.NETWORK.key("movement-lod.factor"), movementLodFactor,
+                "A far player gets one movement update out of this many (1 = every update, at most 16)."), 1, 16);
         }
 
         private static void noChatReports() {

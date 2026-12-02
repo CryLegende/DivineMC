@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 2 Dec 2026 23:22:09 +0100
+Subject: [PATCH] SkyHand: Movement level of detail for mobs
+
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index c90159d11da61f0ff04eaf6934a60fb924a1922c..2a52b5a6d4d2d1fccfff28c7348dbcd62a7df53d 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -77,6 +77,7 @@ public class ServerEntity {
+     private boolean wasOnGround;
+     private boolean skyhand$movedSinceFullSync = true; // SkyHand - Do not resend the position of a still entity the client cannot move
+     private int skyhand$hiddenSlots; // SkyHand - Hide the equipment of invisible players
++    private org.bxteam.divinemc.util.@Nullable MovementLod skyhand$lod; // SkyHand - Movement level of detail
+     private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
+     private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
+ 
+@@ -160,6 +161,7 @@ public class ServerEntity {
+         }
+ 
+         if (this.forceStateResync || this.entity.needsSync || this.updateInterval.test(this.tickCount) || this.entity.getEntityData().isDirty()) { // Paper - fix desync when a player is added to the tracker
++            final ServerEntity.Synchronizer skyhand$moves = this.skyhand$startMoves(); // SkyHand - Movement level of detail
+             byte yRotn = Mth.packDegrees(this.entity.getYRot());
+             byte xRotn = Mth.packDegrees(this.entity.getXRot());
+             boolean shouldSendRotation = Math.abs(yRotn - this.lastSentYRot) >= 1 || Math.abs(xRotn - this.lastSentXRot) >= 1;
+@@ -267,7 +269,7 @@ public class ServerEntity {
+                                         )
+                                     );
+                             } else {
+-                                this.synchronizer.sendToTrackingPlayers(new ClientboundSetEntityMotionPacket(this.entity.getId(), this.lastSentMovement));
++                                skyhand$moves.sendToTrackingPlayers(new ClientboundSetEntityMotionPacket(this.entity.getId(), this.lastSentMovement)); // SkyHand - Movement level of detail
+                             }
+                         }
+                     }
+@@ -275,7 +277,7 @@ public class ServerEntity {
+                 }
+ 
+                 if (packet != null) {
+-                    this.synchronizer.sendToTrackingPlayers(packet);
++                    skyhand$moves.sendToTrackingPlayers(packet); // SkyHand - Movement level of detail
+                     this.skyhand$movedSinceFullSync = !(packet instanceof ClientboundEntityPositionSyncPacket); // SkyHand - Do not resend the position of a still entity the client cannot move
+                     this.sendDirtyEntityData();
+                     if (packet.hasPosition()) {
+@@ -295,10 +297,16 @@ public class ServerEntity {
+ 
+             byte yHeadRot = Mth.packDegrees(this.entity.getYHeadRot());
+             if (Math.abs(yHeadRot - this.lastSentYHeadRot) >= 1) {
+-                this.synchronizer.sendToTrackingPlayers(new ClientboundRotateHeadPacket(this.entity, yHeadRot));
++                skyhand$moves.sendToTrackingPlayers(new ClientboundRotateHeadPacket(this.entity, yHeadRot)); // SkyHand - Movement level of detail
+                 this.lastSentYHeadRot = yHeadRot;
+             }
+ 
++            // SkyHand start - Movement level of detail
++            if (skyhand$moves != this.synchronizer) {
++                this.skyhand$lod.endRun(this.tickCount, this.positionCodec.getBase(), this.lastSentMovement, this.lastSentYHeadRot, this.trackDelta);
++            }
++            // SkyHand end - Movement level of detail
++
+             this.entity.needsSync = false;
+             this.forceStateResync = false; // Paper - fix desync when a player is added to the tracker
+         }
+@@ -330,6 +338,22 @@ public class ServerEntity {
+         }
+     }
+ 
++    // SkyHand start - Movement level of detail
++    private ServerEntity.Synchronizer skyhand$startMoves() {
++        final boolean lod = org.bxteam.divinemc.util.MovementLod.applies(this.entity);
++        if (!lod && (this.skyhand$lod == null || !this.skyhand$lod.hasStale())) {
++            return this.synchronizer;
++        }
++        if (this.skyhand$lod == null) {
++            if (!org.bxteam.divinemc.util.MovementLod.hasFarViewer(this.entity, this.trackedPlayers)) {
++                return this.synchronizer;
++            }
++            this.skyhand$lod = new org.bxteam.divinemc.util.MovementLod(this.entity, this.trackedPlayers, this.synchronizer);
++        }
++        return this.skyhand$lod.startRun(lod, this.tickCount, this.positionCodec.getBase(), this.lastSentMovement, this.lastSentYHeadRot);
++    }
++    // SkyHand end - Movement level of detail
++
+     private @Nullable MovementPacket<ClientGamePacketListener> createMovePacket(
+         final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
+     ) {
