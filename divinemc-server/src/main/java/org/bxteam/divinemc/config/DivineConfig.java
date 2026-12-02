@@ -16,6 +16,7 @@ import org.bxteam.divinemc.region.Flusher;
 import org.bxteam.divinemc.region.buffered.BufferedRegionFileFlusher;
 import org.bxteam.divinemc.region.linear.LinearImplementation;
 import org.bxteam.divinemc.region.linear.LinearRegionFileFlusher;
+import org.bxteam.divinemc.util.IdleGhosts;
 import org.jetbrains.annotations.Nullable;
 import org.simpleyaml.configuration.ConfigurationSection;
 import org.simpleyaml.configuration.comments.CommentType;
@@ -1108,6 +1109,12 @@ public class DivineConfig {
         public static int chunkPacingMaxWindow = 64;
         public static boolean chunkPacingDebug = false;
 
+        // Idle ghosts
+        public static boolean idleGhostsEnabled = false;
+        public static int idleGhostsIdleSeconds = 60;
+        public static long idleGhostsIdleMillis = 60_000L;
+        public static List<String> idleGhostsZones = new ArrayList<>();
+
         // No chat reports
         public static boolean noChatReportsEnabled = false;
         public static boolean noChatReportsAddQueryData = true;
@@ -1144,6 +1151,7 @@ public class DivineConfig {
         public static void load() {
             networkSettings();
             chunkSendPacing();
+            idleGhosts();
             noChatReports();
             protocols();
             raytraceCulling();
@@ -1192,6 +1200,37 @@ public class DivineConfig {
                 "Chunks that may never be in flight at once for a paced player, however fast the line (at most 64)."), chunkPacingMinWindow, ChunkSendPacing.CAPACITY);
             chunkPacingDebug = getBoolean(ConfigCategory.NETWORK.key("chunk-send-pacing.debug"), chunkPacingDebug,
                 "Logs each paced player's window, chunks in flight and round trip once per second while chunks are in flight.");
+        }
+
+        private static void idleGhosts() {
+            idleGhostsEnabled = getBoolean(ConfigCategory.NETWORK.key("idle-ghosts.enabled"), idleGhostsEnabled,
+                "When enabled, a player standing in one of the zones below whose own input (movement keys, rotation, clicks, chat,",
+                "commands, inventory) has been idle for idle-seconds is no longer sent to the other players: their client despawns",
+                "him (no moves, data, equipment or effects), the sounds he makes are not sent to them, and he neither pushes nor",
+                "gets pushed. He stays in the tab list. Players with the permission " + IdleGhosts.SEE_PERMISSION + " still see him.",
+                "Any input or leaving the zones shows him again on the next tick; being pushed or teleported is not input.",
+                "Takes effect at once on /divinemc reload.");
+            idleGhostsIdleSeconds = Math.max(1, getInt(ConfigCategory.NETWORK.key("idle-ghosts.idle-seconds"), idleGhostsIdleSeconds,
+                "Seconds without input before a player in a zone stops being sent to the others."));
+            idleGhostsIdleMillis = idleGhostsIdleSeconds * 1000L;
+            idleGhostsZones = getStringList(ConfigCategory.NETWORK.key("idle-ghosts.zones"), idleGhostsZones,
+                "Zones, one per line: \"<world> <x1> <y1> <z1> <x2> <y2> <z2>\", block coordinates with both corners included",
+                "(like a WorldGuard region), e.g. \"spawn -4 62 -2 2 69 2\". Nothing happens outside them.");
+
+            final List<IdleGhosts.Zone> zones = new ArrayList<>();
+            for (String line : idleGhostsZones) {
+                final String[] parts = line.trim().split("\\s+");
+                try {
+                    if (parts.length != 7) {
+                        throw new NumberFormatException();
+                    }
+                    zones.add(IdleGhosts.Zone.of(parts[0], Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]),
+                        Integer.parseInt(parts[4]), Integer.parseInt(parts[5]), Integer.parseInt(parts[6])));
+                } catch (NumberFormatException e) {
+                    LOGGER.warn("Invalid zone \"{}\" in {}: expected \"<world> <x1> <y1> <z1> <x2> <y2> <z2>\"", line, ConfigCategory.NETWORK.key("idle-ghosts.zones"));
+                }
+            }
+            IdleGhosts.setZones(zones);
         }
 
         private static void noChatReports() {
