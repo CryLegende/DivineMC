@@ -8,6 +8,7 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.bxteam.divinemc.async.pathfinding.PathfindTaskRejectPolicy;
+import org.bxteam.divinemc.chunk.ChunkSendPacing;
 import org.bxteam.divinemc.chunk.ChunkSystemAlgorithm;
 import org.bxteam.divinemc.config.annotations.Experimental;
 import org.bxteam.divinemc.region.EnumRegionFileExtension;
@@ -1099,6 +1100,14 @@ public class DivineConfig {
         public static int playerProfileResultCachingTimeout = 1440;
         public static int itemTrackingRange = -1;
 
+        // Client-paced chunk sending
+        public static boolean chunkPacingEnabled = true;
+        public static int chunkPacingTargetDelayMs = 120;
+        public static int chunkPacingStallTimeoutMs = 3000;
+        public static int chunkPacingMinWindow = 2;
+        public static int chunkPacingMaxWindow = 64;
+        public static boolean chunkPacingDebug = false;
+
         // No chat reports
         public static boolean noChatReportsEnabled = false;
         public static boolean noChatReportsAddQueryData = true;
@@ -1134,6 +1143,7 @@ public class DivineConfig {
 
         public static void load() {
             networkSettings();
+            chunkSendPacing();
             noChatReports();
             protocols();
             raytraceCulling();
@@ -1162,6 +1172,26 @@ public class DivineConfig {
             itemTrackingRange = getInt(ConfigCategory.NETWORK.key("general.item-tracking-range"), itemTrackingRange,
                 "Distance in blocks up to which dropped items are sent to players. -1 keeps the misc range of spigot.yml,",
                 "shared with item frames, paintings and experience orbs. A client at 100 % entity distance draws items up to 16 blocks.");
+        }
+
+        private static void chunkSendPacing() {
+            chunkPacingEnabled = getBoolean(ConfigCategory.NETWORK.key("chunk-send-pacing.enabled"), chunkPacingEnabled,
+                "Wraps the chunks sent to a player in vanilla chunk batches and lets the client's acknowledgements set the pace:",
+                "the chunks in flight are kept to what the player's connection delivers within target-delay-ms, so a slow line",
+                "no longer queues seconds of chunks in front of every other packet after a teleport. A client that never",
+                "acknowledges, and any line that keeps up, gets its chunks as before (player-max-chunk-send-rate stays the limit).",
+                "Takes effect at once on /divinemc reload.");
+            chunkPacingTargetDelayMs = Math.max(10, getInt(ConfigCategory.NETWORK.key("chunk-send-pacing.target-delay-ms"), chunkPacingTargetDelayMs,
+                "Queueing delay the chunks may add in front of the player's other packets, on top of the lowest round trip measured."));
+            chunkPacingStallTimeoutMs = Math.max(500, getInt(ConfigCategory.NETWORK.key("chunk-send-pacing.stall-timeout-ms"), chunkPacingStallTimeoutMs,
+                "A client that acknowledges nothing for this long while chunks are in flight gets them at the normal rate again",
+                "until it has acknowledged everything (logged)."));
+            chunkPacingMinWindow = Math.clamp(getInt(ConfigCategory.NETWORK.key("chunk-send-pacing.min-window"), chunkPacingMinWindow,
+                "Chunks that may always be in flight, however slow the line."), 1, ChunkSendPacing.CAPACITY);
+            chunkPacingMaxWindow = Math.clamp(getInt(ConfigCategory.NETWORK.key("chunk-send-pacing.max-window"), chunkPacingMaxWindow,
+                "Chunks that may never be in flight at once for a paced player, however fast the line (at most 64)."), chunkPacingMinWindow, ChunkSendPacing.CAPACITY);
+            chunkPacingDebug = getBoolean(ConfigCategory.NETWORK.key("chunk-send-pacing.debug"), chunkPacingDebug,
+                "Logs each paced player's window, chunks in flight and round trip once per second while chunks are in flight.");
         }
 
         private static void noChatReports() {

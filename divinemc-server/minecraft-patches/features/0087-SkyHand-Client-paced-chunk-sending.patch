@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 2 Dec 2026 22:18:02 +0100
+Subject: [PATCH] SkyHand: Client-paced chunk sending
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+index 5b1da5be32538cb24689852d57baaf9e57fef653..e02150b91c0fd70e13e8b9dbd80717c081b9d650 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
+@@ -836,6 +836,8 @@ public final class RegionizedPlayerChunkLoader {
+             }
+ 
+             // try to pull sending chunks
++            final org.bxteam.divinemc.chunk.ChunkSendPacing pacing = this.player.connection.skyhand$chunkPacing; // DivineMC - SkyHand: Client-paced chunk sending
++            pacing.startTick(this.player.connection); // DivineMC - SkyHand: Client-paced chunk sending
+             final long maxSends = Math.max(0L, Math.min(MAX_RATE, Math.min(this.sendQueue.size(), Integer.MAX_VALUE))); // note: no logic to track concurrent sends
+             final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(maxSends);
+             // we do not return sends that we took from the allocation back because we want to limit the max send rate, not target it
+@@ -857,6 +859,13 @@ public final class RegionizedPlayerChunkLoader {
+                         return;
+                     } // else: good to dequeue and send, fall through
+                 }
++                // DivineMC start - SkyHand: Client-paced chunk sending
++                if (!pacing.trySend(this.player.connection, chunk)) {
++                    // held back for the client, not sent: the rate limit must not count it
++                    this.chunkSendLimiter.returnUnused(maxSendsThisTick - i);
++                    break;
++                }
++                // DivineMC end - SkyHand: Client-paced chunk sending
+                 this.sendQueue.dequeueLong();
+ 
+                 this.sendChunk(pendingSendX, pendingSendZ);
+@@ -866,6 +875,7 @@ public final class RegionizedPlayerChunkLoader {
+                     return;
+                 }
+             }
++            pacing.endTick(this.player.connection, !this.sendQueue.isEmpty()); // DivineMC - SkyHand: Client-paced chunk sending
+ 
+             this.flushDelayedTicketOps();
+         }
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 1a07d520d2968d347fbbaa56cfe9dafb6b92bd76..a5308355da5382efa1f7ef75bd704e00a52b2dbf 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -273,6 +273,7 @@ public class ServerGamePacketListenerImpl
+     private static final Component INVALID_COMMAND_SIGNATURE = Component.translatable("chat.disabled.invalid_command_signature").withStyle(ChatFormatting.RED);
+     public ServerPlayer player;
+     public final PlayerChunkSender chunkSender;
++    public final org.bxteam.divinemc.chunk.ChunkSendPacing skyhand$chunkPacing = new org.bxteam.divinemc.chunk.ChunkSendPacing(); // DivineMC - SkyHand: Client-paced chunk sending
+     private int tickCount;
+     private int ackBlockChangesUpTo = -1;
+     private final TickThrottler dropSpamThrottler = new TickThrottler(20, 1480);
+@@ -3856,6 +3857,7 @@ public class ServerGamePacketListenerImpl
+     public void handleChunkBatchReceived(final ServerboundChunkBatchReceivedPacket packet) {
+         PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
+         this.chunkSender.onChunkBatchReceivedByClient(packet.desiredChunksPerTick());
++        this.skyhand$chunkPacing.acknowledged(); // DivineMC - SkyHand: Client-paced chunk sending
+     }
+ 
+     @Override
