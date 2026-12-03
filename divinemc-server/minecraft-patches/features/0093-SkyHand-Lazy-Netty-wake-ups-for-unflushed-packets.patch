@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Thu, 3 Dec 2026 02:54:23 +0100
+Subject: [PATCH] SkyHand: Lazy Netty wake-ups for unflushed packets
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index fa28437ac761c4758542c2da50de13180a9ece5b..8562c6654f3b96211339ca42b2d75d7fa4d34a08 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -503,6 +503,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+             // Paper start - Optimise non-flush packet sending
+             if (!flush && org.bxteam.divinemc.config.DivineConfig.NetworkCategory.optimizeNonFlushPacketSending) {
+                 this.eventLoop.lazyExecute(() -> this.doSendPacket(packet, listener, flush));
++            // SkyHand start - Lazy Netty wake-ups for unflushed packets
++            } else if (!flush && org.bxteam.divinemc.config.DivineConfig.NetworkCategory.lazyNettyWakeups) {
++                org.bxteam.divinemc.util.LazyWakeups.execute(this.channel.eventLoop(), () -> this.doSendPacket(packet, listener, flush));
++            // SkyHand end - Lazy Netty wake-ups for unflushed packets
+             } else {
+                 this.channel.eventLoop().execute(() -> this.doSendPacket(packet, listener, flush));
+             }
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index afd72efb88ed8c4dac83e16cf1abaa331ef79cb2..54ce0cae70ea0a8566a8f8c6437521b21a2c7f59 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1951,6 +1951,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             player.connection.chunkSender.sendNextChunks(player);
+             player.connection.resumeFlushing();
+         }
++        org.bxteam.divinemc.util.LazyWakeups.wakeDeferred(); // SkyHand - Lazy Netty wake-ups for unflushed packets
+ 
+         profiler.pop();
+         this.serverActivityMonitor.tick();
+diff --git a/net/minecraft/server/network/EventLoopGroupHolder.java b/net/minecraft/server/network/EventLoopGroupHolder.java
+index 9544eaee7e02d00226d957ea0b79cd1a1fb0c4d0..b44b31c3df213a9baec9eb96fa3d710b54e09d56 100644
+--- a/net/minecraft/server/network/EventLoopGroupHolder.java
++++ b/net/minecraft/server/network/EventLoopGroupHolder.java
+@@ -104,7 +104,7 @@ public abstract class EventLoopGroupHolder {
+     protected abstract IoHandlerFactory ioHandlerFactory();
+ 
+     private EventLoopGroup createEventLoopGroup() {
+-        return new MultiThreadIoEventLoopGroup(this.createThreadFactory(), this.ioHandlerFactory());
++        return org.bxteam.divinemc.util.LazyWakeups.newGroup(this.createThreadFactory(), this.ioHandlerFactory()); // SkyHand - Lazy Netty wake-ups for unflushed packets
+     }
+ 
+     public EventLoopGroup eventLoopGroup() {

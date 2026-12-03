@@ -1118,6 +1118,7 @@ public class DivineConfig {
         private static final ConfigCategory category = ConfigCategory.NETWORK;
         // General network settings
         public static boolean optimizeNonFlushPacketSending = false;
+        public static boolean lazyNettyWakeups = false;
         public static boolean disableDisconnectSpam = false;
         public static boolean dontRespondPingBeforeStart = true;
         public static boolean sendSpectatorChangePacket = true;
@@ -1198,6 +1199,12 @@ public class DivineConfig {
                 "Optimizes non-flush packet sending by using Netty's lazyExecute method to avoid expensive thread wakeup calls when scheduling packet operations.",
                 "",
                 "NOTE: This option is NOT compatible with ProtocolLib and may cause issues with other plugins that modify packet handling!");
+            lazyNettyWakeups = getBoolean(ConfigCategory.NETWORK.key("general.lazy-netty-wakeups"), lazyNettyWakeups,
+                "A packet written without a flush (every packet a tick thread sends during a tick: flushing waits for the end",
+                "of the tick) no longer wakes its Netty thread with a system call; the thread writes it when it wakes for anything",
+                "else, at the latest for the flush at the end of the tick, which sends it as before. Unlike",
+                "optimize-non-flush-packet-sending, the packet still goes through the channel's event loop, so ProtocolLib and",
+                "other event loop proxies see every packet as before.");
             disableDisconnectSpam = getBoolean(ConfigCategory.NETWORK.key("general.disable-disconnect-spam"), disableDisconnectSpam,
                 "Prevents players being disconnected by 'disconnect.spam' when sending too many chat packets");
             dontRespondPingBeforeStart = getBoolean(ConfigCategory.NETWORK.key("general.dont-respond-ping-before-start"), dontRespondPingBeforeStart,
