@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Thu, 3 Dec 2026 02:54:23 +0100
+Subject: [PATCH] SkyHand: Cheaper entity tracking in crowds
+
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 2a66ce2ac54759562fb1dbef92d81ad985fcc13b..beb2411bc84bf59a92532393554652ecb4465400 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1107,6 +1107,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     private static final Entity[] EMPTY_ENTITY_ARRAY = new Entity[0];
+     private ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_ENTITY_ARRAY);
+     private boolean iteratingTrackerEntities = false;
++    private final org.bxteam.divinemc.async.tracking.TrackerStats skyhand$trackerStats = new org.bxteam.divinemc.async.tracking.TrackerStats(); // SkyHand - Cheaper entity tracking in crowds
+ 
+     private void checkIteratingTrackerEntities() {
+         if (!this.iteratingTrackerEntities) {
+@@ -1152,7 +1153,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.parallelTrackerEnabled) {
+             this.iteratingTrackerEntities = true;
+             try {
+-                org.bxteam.divinemc.async.tracking.ParallelEntityTracker.tick(this.level, this.trackerEntities);
++                org.bxteam.divinemc.async.tracking.ParallelEntityTracker.tick(this.level, this.trackerEntities, this.skyhand$trackerStats); // SkyHand - Cheaper entity tracking in crowds
+             } finally {
+                 this.iteratingTrackerEntities = false;
+             }
+@@ -1369,14 +1370,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+             java.util.List<ServerPlayer> toAdd = null;
+             java.util.List<ServerPlayer> toRemove = null;
++            // SkyHand start - Cheaper entity tracking in crowds
++            final boolean cheaperScan = org.bxteam.divinemc.config.DivineConfig.AsyncCategory.parallelTrackerCheaperScan;
++            final int effectiveRange = cheaperScan ? this.getEffectiveRange() : 0;
++            int seenInList = 0;
++            // SkyHand end - Cheaper entity tracking in crowds
+ 
+             final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
+             final int playersLength = Math.min(playersRaw.length, players.size());
+             for (int i = 0; i < playersLength; ++i) {
+                 final ServerPlayer player = playersRaw[i];
+                 if (player == null || player == this.entity) continue;
+-                final boolean wantsToSee = this.wantsToSee(player);
+-                if (wantsToSee == this.seenBy.contains(player.connection)) continue;
++                // SkyHand start - Cheaper entity tracking in crowds
++                final boolean wantsToSee = cheaperScan ? this.wantsToSee(player, effectiveRange, true) : this.wantsToSee(player);
++                final boolean seen = this.seenBy.contains(player.connection);
++                if (seen) {
++                    ++seenInList;
++                }
++                if (wantsToSee == seen) continue;
++                // SkyHand end - Cheaper entity tracking in crowds
+                 if (wantsToSee) {
+                     if (toAdd == null) toAdd = new java.util.ArrayList<>(4);
+                     toAdd.add(player);
+@@ -1386,7 +1398,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 }
+             }
+ 
+-            if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
++            if ((lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk)
++                && (!cheaperScan || seenInList != this.seenBy.size())) { // SkyHand - Cheaper entity tracking in crowds - nothing to purge when every viewer is in the list
+                 // need to purge any players possibly not in the chunk list
+                 for (final ServerPlayerConnection conn : this.seenBy) {
+                     final ServerPlayer player = conn.getPlayer();
+@@ -1538,13 +1551,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+         // DivineMC start - Parallel entity tracker - split updatePlayer into a read-only predicate and a mutating apply
+         private boolean wantsToSee(final ServerPlayer player) {
++            return this.wantsToSee(player, this.getEffectiveRange(), false); // SkyHand - Cheaper entity tracking in crowds
++        }
++
++        private boolean wantsToSee(final ServerPlayer player, final int effectiveRange, final boolean ghostsFirst) { // SkyHand - Cheaper entity tracking in crowds
+             // Paper start - remove allocation of Vec3 here
+             // Vec3 deltaToPlayer = player.position().subtract(this.entity.position());
+             double deltaToPlayerX = player.getX() - this.entity.getX();
+             double deltaToPlayerZ = player.getZ() - this.entity.getZ();
+             // Paper end - remove allocation of Vec3 here
+             int playerViewDistance = ChunkMap.this.getPlayerViewDistance(player);
+-            double visibleRange = Math.min(this.getEffectiveRange(), playerViewDistance * 16);
++            double visibleRange = Math.min(effectiveRange, playerViewDistance * 16); // SkyHand - Cheaper entity tracking in crowds
+             double distanceSquared = deltaToPlayerX * deltaToPlayerX + deltaToPlayerZ * deltaToPlayerZ; // Paper
+             double rangeSquared = visibleRange * visibleRange;
+             // Paper start - Configurable entity tracking range by Y
+@@ -1556,6 +1573,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                     visibleToPlayer = deltaToPlayerY * deltaToPlayerY <= rangeY * rangeY;
+                 }
+             }
++            if (ghostsFirst && visibleToPlayer && org.bxteam.divinemc.util.IdleGhosts.hides(player, this.entity)) return false; // SkyHand - Cheaper entity tracking in crowds
+             visibleToPlayer = visibleToPlayer
+                 && this.entity.broadcastToPlayer(player)
+                 && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x(), this.entity.chunkPosition().z());

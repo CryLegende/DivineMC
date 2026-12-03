@@ -311,6 +311,10 @@ public class DivineConfig {
         public static boolean parallelTrackerEnabled = true;
         public static int parallelTrackerThreads = 0;
         public static int parallelTrackerKeepalive = 60;
+        public static boolean parallelTrackerPlayerSends = false;
+        public static boolean parallelTrackerBalancedPhases = false;
+        public static boolean parallelTrackerCheaperScan = false;
+        public static int parallelTrackerReportSeconds = 0;
 
         // Async chunk sending settings
         public static boolean asyncChunkSendingEnabled = false;
@@ -526,6 +530,24 @@ public class DivineConfig {
                 ConfigCategory.ASYNC.key("multithreaded-tracker.keepalive"),
                 parallelTrackerKeepalive,
                 "Seconds an idle worker thread is kept alive before being released.");
+
+            parallelTrackerPlayerSends = getBoolean(ConfigCategory.ASYNC.key("parallel-entity-tracker.parallel-player-sends"), parallelTrackerPlayerSends,
+                "Sends the movement and data updates of players from the worker threads too, like those of other entities,",
+                "instead of one player after another on the world's tick thread: in a crowd, each update of each player goes to",
+                "every player around. Same packets to the same players. A player whose velocity is about to be sent",
+                "(PlayerVelocityEvent) and item frames (maps) are still sent from the tick thread.");
+            parallelTrackerBalancedPhases = getBoolean(ConfigCategory.ASYNC.key("parallel-entity-tracker.balanced-phases"), parallelTrackerBalancedPhases,
+                "The tick thread and the workers take small slices of the entity list until none is left, instead of one",
+                "fixed share each: the tick thread no longer does alone a share that holds the busiest entities. Same results,",
+                "in the same order.");
+            parallelTrackerCheaperScan = getBoolean(ConfigCategory.ASYNC.key("parallel-entity-tracker.cheaper-scan"), parallelTrackerCheaperScan,
+                "Cheaper visibility scan, same results: an entity's tracking range is worked out once a tick instead of once per",
+                "player around it, an idle ghost is ruled out before the chunk and culling lookups, and the search for players",
+                "that left the area is skipped when every player seeing the entity is still in it.");
+            parallelTrackerReportSeconds = getInt(ConfigCategory.ASYNC.key("parallel-entity-tracker.report-seconds"), parallelTrackerReportSeconds,
+                "Every that many seconds, logs per world the time the tracker took a tick on the world's tick thread (visibility",
+                "scan, pairing changes, parallel sends, sends left to the tick thread), the entities and entity-player checks",
+                "a tick. 0 = off.");
 
             removeLegacy(
                 ConfigCategory.ASYNC.key("multithreaded-tracker.compat-mode"),
