@@ -243,6 +243,29 @@ public final class PluginEventGuard {
         NEXT_REPORT.set(0L);
     }
 
+    /** Forgets an unloaded plugin: its entry and listener classes would keep the old plugin and its classes in memory. */
+    public static void forget(final Plugin plugin) {
+        ENTRIES.remove(plugin);
+        final ClassLoader loader = plugin.getClass().getClassLoader();
+        LEVEL_TICKS_DECISIONS.keySet().removeIf(type -> {
+            for (ClassLoader current = type.getClassLoader(); current != null; current = current.getParent()) {
+                if (current == loader) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    /** How the guard runs this plugin's handlers off the main thread, or {@code null} when the guard is off. */
+    public static String describe(final Plugin plugin) {
+        if (!DivineConfig.AsyncCategory.pluginGuardEnabled) {
+            return null;
+        }
+        final Entry entry = ENTRIES.containsKey(plugin) ? ENTRIES.get(plugin) : create(plugin);
+        return entry.parallel ? "parallel (" + entry.reason + ")" : "guarded";
+    }
+
     private static Entry create(final Plugin plugin) {
         final String name = plugin.getName();
         for (final String listed : DivineConfig.AsyncCategory.pluginGuardParallelPlugins) {

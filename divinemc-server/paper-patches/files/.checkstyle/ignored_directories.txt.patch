@@ -1,6 +1,6 @@
 --- a/.checkstyle/ignored_directories.txt
 +++ b/.checkstyle/ignored_directories.txt
-@@ -234,3 +_,69 @@
+@@ -234,3 +_,70 @@
  purpur-server/src/main/java/org/purpurmc/purpur/item/
  purpur-server/src/main/java/org/purpurmc/purpur/network/
  purpur-server/src/main/java/org/purpurmc/purpur/controller/
@@ -38,6 +38,7 @@
 +divinemc-server/src/main/java/org/bxteam/divinemc/culling/
 +divinemc-server/src/main/java/org/bxteam/divinemc/math/
 +divinemc-server/src/main/java/org/bxteam/divinemc/math/isa/
++divinemc-server/src/main/java/org/bxteam/divinemc/plugin/
 +divinemc-server/src/main/java/org/bxteam/divinemc/region/
 +divinemc-server/src/main/java/org/bxteam/divinemc/region/buffered/
 +divinemc-server/src/main/java/org/bxteam/divinemc/region/linear/

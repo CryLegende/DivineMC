@@ -30,6 +30,7 @@ public final class DivineCommand extends Command {
     private static final DivineSubCommand RELOAD_SUBCOMMAND = new ReloadCommand();
     private static final DivineSubCommand VERSION_SUBCOMMAND = new VersionCommand();
     private static final DivineSubCommand TICK_TIMES_SUBCOMMAND = new TickTimes();
+    private static final DivineSubCommand PLUGIN_SUBCOMMAND = new PluginCommand(); // SkyHand - Plugin management commands
     private static final Map<String, DivineSubCommand> SUBCOMMANDS = Util.make(() -> {
         final Map<Set<String>, DivineSubCommand> commands = new HashMap<>();
 
@@ -37,6 +38,7 @@ public final class DivineCommand extends Command {
         commands.put(Set.of(ReloadCommand.LITERAL_ARGUMENT), RELOAD_SUBCOMMAND);
         commands.put(Set.of(VersionCommand.LITERAL_ARGUMENT), VERSION_SUBCOMMAND);
         commands.put(Set.of(TickTimes.LITERAL_ARGUMENT), TICK_TIMES_SUBCOMMAND);
+        commands.put(Set.of(PluginCommand.LITERAL_ARGUMENT), PLUGIN_SUBCOMMAND); // SkyHand - Plugin management commands
 
         return commands.entrySet().stream()
             .flatMap(entry -> entry.getKey().stream().map(s -> Map.entry(s, entry.getValue())))
@@ -47,6 +49,7 @@ public final class DivineCommand extends Command {
         final Map<String, Set<String>> aliases = new HashMap<>();
 
         aliases.put(VersionCommand.LITERAL_ARGUMENT, Set.of("ver"));
+        aliases.put(PluginCommand.LITERAL_ARGUMENT, Set.of("pl")); // SkyHand - Plugin management commands
 
         return aliases.entrySet().stream()
             .flatMap(entry -> entry.getValue().stream().map(s -> Map.entry(s, entry.getKey())))

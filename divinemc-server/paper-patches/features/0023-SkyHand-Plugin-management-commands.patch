@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Fri, 4 Dec 2026 16:40:47 +0100
+Subject: [PATCH] SkyHand: Plugin management commands
+
+
+diff --git a/src/main/java/io/papermc/paper/plugin/entrypoint/classloader/group/SimpleListPluginClassLoaderGroup.java b/src/main/java/io/papermc/paper/plugin/entrypoint/classloader/group/SimpleListPluginClassLoaderGroup.java
+index b434b4dd26a10c18a9405942a6207134a27fc770..f2b0738eb9f40ef60d9d2711025414c3de23bcf8 100644
+--- a/src/main/java/io/papermc/paper/plugin/entrypoint/classloader/group/SimpleListPluginClassLoaderGroup.java
++++ b/src/main/java/io/papermc/paper/plugin/entrypoint/classloader/group/SimpleListPluginClassLoaderGroup.java
+@@ -36,7 +36,7 @@ public abstract class SimpleListPluginClassLoaderGroup implements PluginClassLoa
+         for (ConfiguredPluginClassLoader loader : this.classloaders) {
+             if (!this.mayProvide(loader, resource)) continue; // SkyHand - Cheap cross-plugin class lookups
+             try {
+-                return this.lookupClass(name, resolve, loader);
++                return org.bxteam.divinemc.plugin.PluginLinks.linked(requester, loader, this.lookupClass(name, resolve, loader)); // SkyHand - Plugin management commands
+             } catch (ClassNotFoundException ignored) {
+             }
+         }
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java b/src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java
+index 7b520d3955f271d1dc8b38c3c0fdf0acd3a521a5..422f12819bbb0f79efe89e690a96898fb8069040 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java
+@@ -152,6 +152,20 @@ class PaperPluginInstanceManager {
+         return runtimePluginEntrypointHandler.getPluginProviderStorage().getLoaded().toArray(new JavaPlugin[0]);
+     }
+ 
++    // SkyHand start - Plugin management commands
++    public synchronized void unloadPlugin(@NotNull Plugin plugin) {
++        final PluginMeta meta = plugin.getPluginMeta();
++        this.plugins.remove(plugin);
++        this.lookupNames.values().removeIf(loaded -> loaded == plugin);
++        final MutableGraph<String> graph = this.dependencyTree.getGraph();
++        final List<String> dependents = graph.nodes().contains(meta.getName()) ? new ArrayList<>(graph.predecessors(meta.getName())) : List.of();
++        this.dependencyTree.remove(meta);
++        for (final String dependent : dependents) {
++            graph.putEdge(dependent, meta.getName()); // keep what the plugins still loaded declared on it
++        }
++    }
++    // SkyHand end - Plugin management commands
++
+     // Plugins are disabled in order like this inorder to "roughly" prevent
+     // their dependencies unloading first. But, eh.
+     public void disablePlugins() {
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperPluginManagerImpl.java b/src/main/java/io/papermc/paper/plugin/manager/PaperPluginManagerImpl.java
+index 69341cb3b11409e41b9ff756b11d9bd1b9e6da10..2910fb8f92a005513b84154f17363b7850df27a5 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperPluginManagerImpl.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperPluginManagerImpl.java
+@@ -114,6 +114,12 @@ public class PaperPluginManagerImpl implements PluginManager, DependencyContext
+         this.instanceManager.disablePlugin(plugin);
+     }
+ 
++    // SkyHand start - Plugin management commands
++    public void unloadPlugin(@NotNull Plugin plugin) {
++        this.instanceManager.unloadPlugin(plugin);
++    }
++    // SkyHand end - Plugin management commands
++
+     @Override
+     public boolean isTransitiveDependency(PluginMeta pluginMeta, PluginMeta dependencyConfig) {
+         return this.instanceManager.isTransitiveDepend(pluginMeta, dependencyConfig);
