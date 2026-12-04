@@ -351,10 +351,10 @@ public final class PluginOperations {
                 if (result.problem != null) {
                     sender.sendMessage(text(result.name + " " + result.problem, RED));
                 } else {
-                    sender.sendMessage(text(result.name + ": " + (result.commands.isEmpty() ? "no command" : "/" + String.join(" /", result.commands)) + ", " + result.permissions + " permission" + (result.permissions == 1 ? "" : "s") + ".", GRAY));
+                    sender.sendMessage(text(result.name + " answers " + (result.commands.isEmpty() ? "no command" : "/" + String.join(" /", result.commands)) + " and registered " + result.permissions + " permission" + (result.permissions == 1 ? "" : "s") + ".", GRAY));
                 }
                 for (final String warning : result.warnings) {
-                    sender.sendMessage(text(result.name + ": " + warning, YELLOW));
+                    sender.sendMessage(text(warning, YELLOW));
                 }
             }
             if (!restored.isEmpty()) {
@@ -446,7 +446,7 @@ public final class PluginOperations {
             PluginCommandTree.fireCommandsEvent(plugin);
         } catch (final RuntimeException exception) {
             LOGGER.error("Commands lifecycle event of {} failed", plugin.getName(), exception);
-            warnings.add("its Brigadier commands failed to register: " + describe(exception));
+            warnings.add("The Brigadier commands of " + plugin.getName() + " failed to register (" + describe(exception) + ").");
         }
         return new Loaded(plugin.getName(), plugin.getPluginMeta().getVersion(), jar.fileName(), null, PluginCommandTree.labelsOf(plugin), permissions, warnings);
     }
@@ -479,7 +479,7 @@ public final class PluginOperations {
             if (manager.getPermission(permission.getName()) == null) {
                 toAdd.add(permission);
             } else {
-                warnings.add("permission " + permission.getName() + " is already registered by another plugin.");
+                warnings.add("Permission " + permission.getName() + " of " + plugin.getName() + " was already registered by another plugin, which keeps its default.");
             }
         }
         if (!toAdd.isEmpty()) {

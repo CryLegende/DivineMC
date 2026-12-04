@@ -90,7 +90,7 @@ public final class PluginCommand extends DivineSubCommandPermission {
         sender.sendMessage(text("/divinemc plugin reload <plugin> [-d] [-f]", GRAY));
         sender.sendMessage(text("/divinemc plugin info <plugin>", GRAY));
         sender.sendMessage(text("/divinemc plugin cmdinfo <command>", GRAY));
-        sender.sendMessage(text("-d: also unload or reload the plugins that use it. -f: go ahead even though some plugins will keep its old version.", GRAY));
+        sender.sendMessage(text("-d also unloads or reloads the plugins that use it, -f goes ahead even though some plugins will keep its old version.", GRAY));
     }
 
     @Override
