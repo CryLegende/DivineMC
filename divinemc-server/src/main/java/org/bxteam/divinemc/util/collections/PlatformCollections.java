@@ -69,4 +69,9 @@ public final class PlatformCollections {
         final LongOpenHashSet set = new LongOpenHashSet();
         return pwt() ? LongSets.synchronize(set) : set;
     }
+
+    /** SkyHand: like {@link #longSet()}, but with Parallel World Ticking on its reads never lock (see {@link ConcurrentLongSet}). */
+    public static LongSet concurrentReadLongSet() {
+        return pwt() ? new ConcurrentLongSet() : new LongOpenHashSet();
+    }
 }

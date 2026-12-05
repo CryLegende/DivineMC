@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 5 Dec 2026 21:14:00 +0100
+Subject: [PATCH] SkyHand: Lock-free ticking checks
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index ffebf9b696969ea45298694dfe8d791bf28152a9..d64f49db1b94ef29fc5a97c504fc04dd275c83e9 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -1372,8 +1372,8 @@ public final class ChunkHolderManager {
+     }
+ 
+     // DivineMC start - Optimize Moonrise - primitive long sets
+-    public final it.unimi.dsi.fastutil.longs.LongSet blockTickingChunkHolders = org.bxteam.divinemc.util.collections.PlatformCollections.longSet();
+-    public final it.unimi.dsi.fastutil.longs.LongSet entityTickingChunkHolders = org.bxteam.divinemc.util.collections.PlatformCollections.longSet();
++    public final it.unimi.dsi.fastutil.longs.LongSet blockTickingChunkHolders = org.bxteam.divinemc.util.collections.PlatformCollections.concurrentReadLongSet(); // SkyHand - lock-free ticking checks
++    public final it.unimi.dsi.fastutil.longs.LongSet entityTickingChunkHolders = org.bxteam.divinemc.util.collections.PlatformCollections.concurrentReadLongSet(); // SkyHand - lock-free ticking checks
+ 
+     public void markBlockTicking(@org.jetbrains.annotations.NotNull NewChunkHolder newChunkHolder) {
+         this.blockTickingChunkHolders.add(newChunkHolder.getCachedLongPos());
+diff --git a/net/minecraft/world/level/storage/SavedDataStorage.java b/net/minecraft/world/level/storage/SavedDataStorage.java
+index ed2a06dc1e24f0fafd8332ca2e1a6b44b09130a1..2976d55c87705767b732b64e266b7468f33d50e0 100644
+--- a/net/minecraft/world/level/storage/SavedDataStorage.java
++++ b/net/minecraft/world/level/storage/SavedDataStorage.java
+@@ -63,6 +63,13 @@ public class SavedDataStorage implements AutoCloseable {
+     }
+ 
+     public <T extends SavedData> T computeIfAbsent(final SavedDataType<T> type) {
++        // SkyHand start - lock-free ticking checks: data already there is returned without locking its map entry
++        // (the world border is looked up this way by every block entity and every collision, from every tick thread)
++        final Optional<SavedData> present = this.cache.get(type);
++        if (present != null && present.isPresent()) {
++            return (T)present.get();
++        }
++        // SkyHand end - lock-free ticking checks
+         // DivineMC start - Parallel world ticking - thread-safe saved data storage
+         Optional<SavedData> data = this.cache.compute(type, (key, existing) -> {
+             if (existing == null) {
