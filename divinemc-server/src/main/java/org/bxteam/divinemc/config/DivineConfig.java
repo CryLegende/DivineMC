@@ -677,6 +677,8 @@ public class DivineConfig {
         public static boolean hiddenEquipmentChanges = true; // SkyHand - Hidden equipment changes
         public static boolean playerScoreToSelf = true; // SkyHand - Hidden equipment changes
         public static boolean asyncPlayerDataWrites = true;
+        public static boolean leanPlayerSaves = true; // SkyHand - lean player saves
+        public static boolean inventoryCriteriaIndex = true; // SkyHand - inventory change criteria indexed by item
         public static boolean clockSpeedSync = true;
         public static int clockSpeedSyncOldClientResyncTicks = 4;
 
@@ -863,6 +865,16 @@ public class DivineConfig {
                 "When enabled, player files (.dat, advancements, stats) are compressed and written to disk on a background thread.",
                 "The data itself is still taken on the main thread at the same moment. A read of a player file waits for its",
                 "pending write, and the server writes everything still queued before it stops.");
+
+            leanPlayerSaves = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.lean-player-saves.enabled"), leanPlayerSaves,
+                "When enabled, a player's advancements file is only written again when their progress changed since it was last",
+                "written (the first save after joining always writes it), and the statistics are copied on the main thread and",
+                "turned into JSON on the background writer instead (needs async-player-data-writes). Same files on disk.");
+
+            inventoryCriteriaIndex = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.inventory-criteria-index.enabled"), inventoryCriteriaIndex,
+                "When enabled, a change in a player's inventory (pickup, click, a menu opening) only tests the advancement criteria",
+                "that can match the changed item (inventory_changed criteria naming it, or looking at the whole inventory), instead",
+                "of every unfinished one, such as the hundreds of recipe unlocks. Same advancements and recipes are granted.");
 
             clockSpeedSync = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.clock-speed-sync.enabled"), clockSpeedSync,
                 "When enabled, players get the speed of the world clocks (purpur daylight-cycle-ticks) and their client runs them,",
