@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Cheaper advancement checks and player saves
 
 
 diff --git a/net/minecraft/advancements/triggers/InventoryChangeTrigger.java b/net/minecraft/advancements/triggers/InventoryChangeTrigger.java
-index 399203f83bd406c748708987a7de2cb4b0e9ee4d..4c6c3f0d30e8e4d2176f4e048cab2dd8723bedd3 100644
+index 399203f83bd406c748708987a7de2cb4b0e9ee4d..f06e10b4bf6ff5c31d5913abbe9871822467a2a4 100644
 --- a/net/minecraft/advancements/triggers/InventoryChangeTrigger.java
 +++ b/net/minecraft/advancements/triggers/InventoryChangeTrigger.java
-@@ -24,6 +24,22 @@ public class InventoryChangeTrigger extends SimpleCriterionTrigger<InventoryChan
+@@ -24,6 +24,28 @@ public class InventoryChangeTrigger extends SimpleCriterionTrigger<InventoryChan
      }
  
      public void trigger(final ServerPlayer player, final Inventory inventory, final ItemStack changedItem) {
@@ -16,7 +16,12 @@ index 399203f83bd406c748708987a7de2cb4b0e9ee4d..4c6c3f0d30e8e4d2176f4e048cab2dd8
 +        // Only the criteria that can match the changed stack are tested: the ones naming its item, and the ones that look at
 +        // the whole inventory or name no item. The others cannot match it (single item predicate on another item).
 +        final net.minecraft.server.PlayerAdvancements.InventoryCriteria criteria;
++        final java.util.Map<net.minecraft.server.PlayerAdvancements.TriggerInstanceKey, InventoryChangeTrigger.TriggerInstance> listening;
 +        if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.inventoryCriteriaIndex) {
++            listening = player.getAdvancements().getTriggerMapForType(this);
++            if (listening == null || listening.isEmpty()) {
++                return;
++            }
 +            criteria = player.getAdvancements().skyhand$inventoryCriteria();
 +            if (criteria == null) {
 +                return;
@@ -26,12 +31,13 @@ index 399203f83bd406c748708987a7de2cb4b0e9ee4d..4c6c3f0d30e8e4d2176f4e048cab2dd8
 +            }
 +        } else {
 +            criteria = null;
++            listening = null;
 +        }
 +        // SkyHand end - inventory change criteria indexed by item
          int slotsFull = 0;
          int slotsEmpty = 0;
          int slotsOccupied = 0;
-@@ -40,9 +56,41 @@ public class InventoryChangeTrigger extends SimpleCriterionTrigger<InventoryChan
+@@ -40,9 +62,42 @@ public class InventoryChangeTrigger extends SimpleCriterionTrigger<InventoryChan
              }
          }
  
@@ -42,6 +48,7 @@ index 399203f83bd406c748708987a7de2cb4b0e9ee4d..4c6c3f0d30e8e4d2176f4e048cab2dd8
 +            final int occupied = slotsOccupied;
 +            this.triggerCandidates(
 +                player,
++                listening,
 +                changedItem.isEmpty() ? null : criteria.byItem().get(changedItem.getItem()),
 +                criteria.others(),
 +                t -> t.matches(inventory, changedItem, full, empty, occupied)
@@ -74,17 +81,21 @@ index 399203f83bd406c748708987a7de2cb4b0e9ee4d..4c6c3f0d30e8e4d2176f4e048cab2dd8
          final ServerPlayer player, final Inventory inventory, final ItemStack changedItem, final int slotsFull, final int slotsEmpty, final int slotsOccupied
      ) {
 diff --git a/net/minecraft/advancements/triggers/SimpleCriterionTrigger.java b/net/minecraft/advancements/triggers/SimpleCriterionTrigger.java
-index b938e10fe5b5f3aae1d18ee769827535ed543a9c..a008279c365af1f8dbe17ea45c3eae7badc0d086 100644
+index b938e10fe5b5f3aae1d18ee769827535ed543a9c..65279b69f439ba9cb4ff81bc57638f2d3bcf0d49 100644
 --- a/net/minecraft/advancements/triggers/SimpleCriterionTrigger.java
 +++ b/net/minecraft/advancements/triggers/SimpleCriterionTrigger.java
-@@ -46,6 +46,44 @@ public abstract class SimpleCriterionTrigger<T extends SimpleCriterionTrigger.Si
+@@ -46,6 +46,48 @@ public abstract class SimpleCriterionTrigger<T extends SimpleCriterionTrigger.Si
          }
      }
  
 +    // SkyHand start - inventory change criteria indexed by item
-+    /** Same as {@link #trigger(ServerPlayer, Predicate)}, over the given listeners only (either list may be null). */
++    /**
++     * Same as {@link #trigger(ServerPlayer, Predicate)}, over the given listeners only (either list may be null), skipping the
++     * ones the player no longer listens to.
++     */
 +    protected void triggerCandidates(
 +        final ServerPlayer player,
++        final Map<PlayerAdvancements.TriggerInstanceKey, T> listening,
 +        final @org.jspecify.annotations.Nullable List<Entry<PlayerAdvancements.TriggerInstanceKey, T>> first,
 +        final @org.jspecify.annotations.Nullable List<Entry<PlayerAdvancements.TriggerInstanceKey, T>> second,
 +        final Predicate<T> matcher
@@ -99,7 +110,7 @@ index b938e10fe5b5f3aae1d18ee769827535ed543a9c..a008279c365af1f8dbe17ea45c3eae7b
 +            for (int i = 0, size = entries.size(); i < size; i++) {
 +                final Entry<PlayerAdvancements.TriggerInstanceKey, T> entry = entries.get(i);
 +                final T value = entry.getValue();
-+                if (matcher.test(value)) {
++                if (matcher.test(value) && listening.containsKey(entry.getKey())) {
 +                    final Optional<Holder<LootItemCondition>> predicate = value.player();
 +                    if (!predicate.isPresent() || predicate.get().value().test(playerContext = (playerContext == null ? EntityPredicate.createContext(player, player) : playerContext))) {
 +                        if (matchedConditions == null) {
@@ -123,10 +134,10 @@ index b938e10fe5b5f3aae1d18ee769827535ed543a9c..a008279c365af1f8dbe17ea45c3eae7b
          @Override
          default void validate(final ValidationContextSource validator) {
 diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
-index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19c7bfd194 100644
+index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb080968d0b 100644
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -80,8 +80,60 @@ public class PlayerAdvancements {
+@@ -80,8 +80,68 @@ public class PlayerAdvancements {
  
      public void clearTriggers() {
          this.activeTriggers.clear();
@@ -146,16 +157,24 @@ index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19
 +
 +    private @Nullable InventoryCriteria skyhand$inventoryCriteria;
 +    private boolean skyhand$inventoryCriteriaStale = true;
++    private int skyhand$inventoryCriteriaSize;
++    private int skyhand$inventoryCriteriaRemoved;
 +
-+    /** The index of the inventory_changed criteria, rebuilt after a criterion of that trigger was added or removed; null when none. */
++    /**
++     * The index of the inventory_changed criteria; null when none. Rebuilt after a criterion of that trigger was added. A
++     * criterion obtained since stays in it until enough of them pile up: the trigger skips the entries no longer listened to.
++     */
 +    public @Nullable InventoryCriteria skyhand$inventoryCriteria() {
 +        if (this.skyhand$inventoryCriteriaStale) {
 +            this.skyhand$inventoryCriteriaStale = false;
++            this.skyhand$inventoryCriteriaRemoved = 0;
 +            final Map<PlayerAdvancements.TriggerInstanceKey, net.minecraft.advancements.triggers.InventoryChangeTrigger.TriggerInstance> listeners =
 +                this.getTriggerMapForType(net.minecraft.advancements.triggers.CriteriaTriggers.INVENTORY_CHANGED);
 +            if (listeners == null || listeners.isEmpty()) {
 +                this.skyhand$inventoryCriteria = null;
++                this.skyhand$inventoryCriteriaSize = 0;
 +            } else {
++                this.skyhand$inventoryCriteriaSize = listeners.size();
 +                final it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<net.minecraft.world.item.Item, List<Entry<PlayerAdvancements.TriggerInstanceKey, net.minecraft.advancements.triggers.InventoryChangeTrigger.TriggerInstance>>> byItem =
 +                    new it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<>();
 +                final List<Entry<PlayerAdvancements.TriggerInstanceKey, net.minecraft.advancements.triggers.InventoryChangeTrigger.TriggerInstance>> others =
@@ -187,7 +206,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19
      public void reload(final ServerAdvancementManager manager) {
          this.clearTriggers();
          this.progress.clear();
-@@ -91,6 +143,7 @@ public class PlayerAdvancements {
+@@ -91,6 +151,7 @@ public class PlayerAdvancements {
          this.isFirstPacket = true;
          this.lastSelectedTab = null;
          this.tree = manager.tree();
@@ -195,7 +214,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19
          this.load(manager);
      }
  
-@@ -130,6 +183,12 @@ public class PlayerAdvancements {
+@@ -130,6 +191,12 @@ public class PlayerAdvancements {
  
      public void save() {
          if (org.spigotmc.SpigotConfig.disableAdvancementSaving) return; // Spigot
@@ -208,7 +227,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19
          JsonElement json = this.codec.encodeStart(JsonOps.INSTANCE, this.asData()).getOrThrow();
          // DivineMC start - SkyHand: async player data writes
          final Path path = this.playerSavePath;
-@@ -181,6 +240,7 @@ public class PlayerAdvancements {
+@@ -181,6 +248,7 @@ public class PlayerAdvancements {
              // Paper end - Add PlayerAdvancementCriterionGrantEvent
              this.unregisterListeners(holder);
              this.progressChanged.add(holder);
@@ -216,7 +235,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19
              result = true;
              if (!wasDone && progress.isDone()) {
                  // Paper start - Add Adventure message to PlayerAdvancementDoneEvent
-@@ -222,6 +282,7 @@ public class PlayerAdvancements {
+@@ -222,6 +290,7 @@ public class PlayerAdvancements {
          if (progress.revokeProgress(criterion)) {
              this.registerListeners(advancement);
              this.progressChanged.add(advancement);
@@ -224,7 +243,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19
              result = true;
          }
  
-@@ -352,6 +413,7 @@ public class PlayerAdvancements {
+@@ -352,6 +421,7 @@ public class PlayerAdvancements {
  
      private <T extends CriterionTriggerInstance> void addListener(final Criterion<T> typeAndInstance, final PlayerAdvancements.TriggerInstanceKey criterion) {
          this.getOrCreateTriggerMapForType(typeAndInstance.trigger()).put(criterion, typeAndInstance.triggerInstance());
@@ -232,11 +251,16 @@ index 156db7bf20db5821c00646af38d0129c044e9705..1e694051101b256b473521fe636bfa19
      }
  
      public <T extends CriterionTriggerInstance> @Nullable Map<PlayerAdvancements.TriggerInstanceKey, T> getTriggerMapForType(final CriterionTrigger<T> type) {
-@@ -360,6 +422,7 @@ public class PlayerAdvancements {
+@@ -360,6 +430,12 @@ public class PlayerAdvancements {
  
      private <T extends CriterionTriggerInstance> void removeListener(final CriterionTrigger<T> type, final PlayerAdvancements.TriggerInstanceKey criterion) {
          Map<PlayerAdvancements.TriggerInstanceKey, T> map = this.getTriggerMapForType(type);
-+        if (type == net.minecraft.advancements.triggers.CriteriaTriggers.INVENTORY_CHANGED) this.skyhand$inventoryCriteriaStale = true; // SkyHand - inventory change criteria indexed by item
++        // SkyHand start - inventory change criteria indexed by item: obtained criteria are skipped by the trigger, rebuilt once many piled up
++        if (type == net.minecraft.advancements.triggers.CriteriaTriggers.INVENTORY_CHANGED && map != null && map.containsKey(criterion)
++            && ++this.skyhand$inventoryCriteriaRemoved > Math.max(64, this.skyhand$inventoryCriteriaSize / 2)) {
++            this.skyhand$inventoryCriteriaStale = true;
++        }
++        // SkyHand end - inventory change criteria indexed by item
          if (map != null) {
              map.remove(criterion);
              if (map.isEmpty()) {
