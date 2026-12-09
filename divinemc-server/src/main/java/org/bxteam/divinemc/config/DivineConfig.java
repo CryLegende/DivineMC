@@ -953,6 +953,7 @@ public class DivineConfig {
         public static boolean disableLeafDecay = false;
         public static boolean trimCommandTrailingSpaces = true;
         public static boolean unknownCommandSpigotMessage = true;
+        public static net.kyori.adventure.text.@Nullable Component unknownCommandMessage;
 
         // MC Bug fixes
         public static boolean fixMc258859 = false;
@@ -989,8 +990,35 @@ public class DivineConfig {
                 "Removes the spaces at the end of a player command before it is parsed.",
                 "Brigadier reads them as the start of an argument that does not exist: '/list ' is refused with 'Incorrect argument for command' while '/list' works.");
             unknownCommandSpigotMessage = getBoolean(ConfigCategory.FIXES.key("misc.unknown-command-spigot-message"), unknownCommandSpigotMessage,
-                "Answers a command refused at parsing (unknown command, incorrect argument) with messages.unknown-command of spigot.yml, as Spigot did,",
-                "instead of the vanilla message with its '<--[HERE]' context. An empty text in spigot.yml still sends nothing, and an UnknownCommandEvent listener can change the message.");
+                "Answers a command refused at parsing (unknown command, incorrect argument) with misc.unknown-command-message, as Spigot did with",
+                "messages.unknown-command of spigot.yml, instead of the vanilla message with its '<--[HERE]' context. An empty text sends nothing,",
+                "messages.send-command-parse-failure-message: false in paper-global.yml still sends nothing, and an UnknownCommandEvent listener can change the message.");
+            final String unknownCommandKey = ConfigCategory.FIXES.key("misc.unknown-command-message");
+            final String unknownCommandText = getString(unknownCommandKey, config.contains(unknownCommandKey) ? DEFAULT_UNKNOWN_COMMAND_MESSAGE : legacySpigotUnknownCommandMessage(),
+                "Text of misc.unknown-command-spigot-message, with & color codes. Taken from spigot.yml when Paper moved that file to its legacy-backup folder.");
+            unknownCommandMessage = unknownCommandText.isEmpty()
+                ? null
+                : net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(org.bukkit.ChatColor.translateAlternateColorCodes('&', unknownCommandText).replace("\\n", "\n"));
+        }
+
+        private static final String DEFAULT_UNKNOWN_COMMAND_MESSAGE = "Unknown command. Type \"/help\" for help.";
+
+        private static String legacySpigotUnknownCommandMessage() {
+            // Paper 26.4 keeps only a boolean of spigot.yml's messages.unknown-command: the text survives in the backup of the old file.
+            try {
+                final File paperDirectory = (File) net.minecraft.server.MinecraftServer.getServer().options.valueOf("paper-settings-directory");
+                final File backup = new File(paperDirectory, "legacy-backup/spigot.yml.old");
+                if (backup.isFile()) {
+                    final String text = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(backup).getString("messages.unknown-command");
+                    if (text != null) {
+                        LOGGER.info("Migrated messages.unknown-command of {} -> {}", backup, ConfigCategory.FIXES.key("misc.unknown-command-message"));
+                        return text;
+                    }
+                }
+            } catch (RuntimeException e) {
+                LOGGER.warn("Could not read the unknown command message of the old spigot.yml", e);
+            }
+            return DEFAULT_UNKNOWN_COMMAND_MESSAGE;
         }
 
         private static void bugFixes() {
@@ -1233,7 +1261,7 @@ public class DivineConfig {
             playerProfileResultCachingTimeout = getInt(ConfigCategory.NETWORK.key("player-profile-result-caching.timeout"), playerProfileResultCachingTimeout,
                 "The amount of time in minutes to cache player profile results.");
             itemTrackingRange = getInt(ConfigCategory.NETWORK.key("general.item-tracking-range"), itemTrackingRange,
-                "Distance in blocks up to which dropped items are sent to players. -1 keeps the misc range of spigot.yml,",
+                "Distance in blocks up to which dropped items are sent to players. -1 keeps entities.tracking-range.misc of the Paper world config,",
                 "shared with item frames, paintings and experience orbs. A client at 100 % entity distance draws items up to 16 blocks.");
         }
 

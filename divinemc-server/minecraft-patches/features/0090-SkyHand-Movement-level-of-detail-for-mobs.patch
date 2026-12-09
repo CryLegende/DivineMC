@@ -5,26 +5,26 @@ Subject: [PATCH] SkyHand: Movement level of detail for mobs
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index c90159d11da61f0ff04eaf6934a60fb924a1922c..2a52b5a6d4d2d1fccfff28c7348dbcd62a7df53d 100644
+index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0909902e6 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -77,6 +77,7 @@ public class ServerEntity {
+@@ -76,6 +76,7 @@ public class ServerEntity {
      private boolean wasOnGround;
      private boolean skyhand$movedSinceFullSync = true; // SkyHand - Do not resend the position of a still entity the client cannot move
      private int skyhand$hiddenSlots; // SkyHand - Hide the equipment of invisible players
 +    private org.bxteam.divinemc.util.@Nullable MovementLod skyhand$lod; // SkyHand - Movement level of detail
      private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
      private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
- 
-@@ -160,6 +161,7 @@ public class ServerEntity {
+     // Paper start - Rework map holder tracking
+@@ -155,6 +156,7 @@ public class ServerEntity {
          }
  
-         if (this.forceStateResync || this.entity.needsSync || this.updateInterval.test(this.tickCount) || this.entity.getEntityData().isDirty()) { // Paper - fix desync when a player is added to the tracker
+         if (this.entity.needsSync || this.updateInterval.test(this.tickCount) || this.entity.getEntityData().isDirty()) {
 +            final ServerEntity.Synchronizer skyhand$moves = this.skyhand$startMoves(); // SkyHand - Movement level of detail
              byte yRotn = Mth.packDegrees(this.entity.getYRot());
              byte xRotn = Mth.packDegrees(this.entity.getXRot());
              boolean shouldSendRotation = Math.abs(yRotn - this.lastSentYRot) >= 1 || Math.abs(xRotn - this.lastSentXRot) >= 1;
-@@ -267,7 +269,7 @@ public class ServerEntity {
+@@ -262,7 +264,7 @@ public class ServerEntity {
                                          )
                                      );
                              } else {
@@ -33,7 +33,7 @@ index c90159d11da61f0ff04eaf6934a60fb924a1922c..2a52b5a6d4d2d1fccfff28c7348dbcd6
                              }
                          }
                      }
-@@ -275,7 +277,7 @@ public class ServerEntity {
+@@ -270,7 +272,7 @@ public class ServerEntity {
                  }
  
                  if (packet != null) {
@@ -42,7 +42,7 @@ index c90159d11da61f0ff04eaf6934a60fb924a1922c..2a52b5a6d4d2d1fccfff28c7348dbcd6
                      this.skyhand$movedSinceFullSync = !(packet instanceof ClientboundEntityPositionSyncPacket); // SkyHand - Do not resend the position of a still entity the client cannot move
                      this.sendDirtyEntityData();
                      if (packet.hasPosition()) {
-@@ -295,10 +297,16 @@ public class ServerEntity {
+@@ -294,10 +296,16 @@ public class ServerEntity {
  
              byte yHeadRot = Mth.packDegrees(this.entity.getYHeadRot());
              if (Math.abs(yHeadRot - this.lastSentYHeadRot) >= 1) {
@@ -58,9 +58,9 @@ index c90159d11da61f0ff04eaf6934a60fb924a1922c..2a52b5a6d4d2d1fccfff28c7348dbcd6
 +            // SkyHand end - Movement level of detail
 +
              this.entity.needsSync = false;
-             this.forceStateResync = false; // Paper - fix desync when a player is added to the tracker
          }
-@@ -330,6 +338,22 @@ public class ServerEntity {
+ 
+@@ -328,6 +336,22 @@ public class ServerEntity {
          }
      }
  
@@ -83,3 +83,11 @@ index c90159d11da61f0ff04eaf6934a60fb924a1922c..2a52b5a6d4d2d1fccfff28c7348dbcd6
      private @Nullable MovementPacket<ClientGamePacketListener> createMovePacket(
          final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
      ) {
+@@ -446,6 +470,7 @@ public class ServerEntity {
+ 
+     // Paper start - Sync entity tracker on teleport
+     public void onTeleport() {
++        if (this.skyhand$lod != null) this.skyhand$lod.onTeleport(this.trackDelta); // SkyHand - Movement level of detail
+         final Vec3 position = this.entity.trackingPosition();
+         this.interpolationTracker.clear();
+         this.synchronizer.sendToTrackingPlayers(ClientboundEntityPositionSyncPacket.of(this.entity, PositionPath.of(position)));

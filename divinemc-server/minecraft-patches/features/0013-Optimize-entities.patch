@@ -5,26 +5,26 @@ Subject: [PATCH] Optimize entities
 
 
 diff --git a/net/minecraft/world/entity/ai/Brain.java b/net/minecraft/world/entity/ai/Brain.java
-index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b6a4e5eef 100644
+index 2161d17cd72d959f9a6522ef7921cd544fa52577..8eadbc98e29f63f6a9896adbeabf86821545e532 100644
 --- a/net/minecraft/world/entity/ai/Brain.java
 +++ b/net/minecraft/world/entity/ai/Brain.java
-@@ -37,16 +37,96 @@ import org.jspecify.annotations.Nullable;
+@@ -40,16 +40,96 @@ import org.jspecify.annotations.Nullable;
  
  public class Brain<E extends LivingEntity> {
      private static final int SCHEDULE_UPDATE_DELAY = 20;
--    private final Map<MemoryModuleType<?>, MemorySlot<?>> memories = Maps.newHashMap();
--    public final Map<SensorType<? extends Sensor<? super E>>, Sensor<? super E>> sensors = Maps.newLinkedHashMap();
+-    private final Map<MemoryModuleType<?>, MemorySlot<?>> memories = new HashMap<>();
+-    public final Map<SensorType<? extends Sensor<? super E>>, Sensor<? super E>> sensors = new LinkedHashMap<>();
 +    // DivineMC start - Optimize entities
 +    private final Map<MemoryModuleType<?>, MemorySlot<?>> memories = new it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap<>();
 +    public final Map<SensorType<? extends Sensor<? super E>>, Sensor<? super E>> sensors = new it.unimi.dsi.fastutil.objects.Reference2ReferenceLinkedOpenHashMap<>();
-     private final Map<Integer, Map<Activity, Set<BehaviorControl<? super E>>>> availableBehaviorsByPriority = Maps.newTreeMap();
+     private final Map<Integer, Map<Activity, Set<BehaviorControl<? super E>>>> availableBehaviorsByPriority = new TreeMap<>();
      private @Nullable EnvironmentAttribute<Activity> schedule;
--    private final Map<Activity, Set<Pair<MemoryModuleType<?>, MemoryStatus>>> activityRequirements = Maps.newHashMap();
+-    private final Map<Activity, Set<Pair<MemoryModuleType<?>, MemoryStatus>>> activityRequirements = new HashMap<>();
 +    private final Map<Activity, Set<Pair<MemoryModuleType<?>, MemoryStatus>>> activityRequirements = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>();
 +    // DivineMC end - Optimize entities
-     private final Map<Activity, Set<MemoryModuleType<?>>> activityMemoriesToEraseWhenStopped = Maps.newHashMap();
-     private Set<Activity> coreActivities = Sets.newHashSet();
-     private final Set<Activity> activeActivities = Sets.newHashSet();
+     private final Map<Activity, Set<MemoryModuleType<?>>> activityMemoriesToEraseWhenStopped = new HashMap<>();
+     private Set<Activity> coreActivities = new HashSet<>();
+     private final Set<Activity> activeActivities = new HashSet<>();
 +    // DivineMC start - Optimize entities - activity bitsets
 +    private long coreActivitiesBitset;
 +    private long activeActivitiesBitset;
@@ -108,7 +108,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
  
      public static <E extends LivingEntity> Brain.Provider<E> provider(final Collection<? extends SensorType<? extends Sensor<? super E>>> sensorTypes) {
          return new Brain.Provider<>(ImmutableList.of(), sensorTypes, var0 -> List.of());
-@@ -158,6 +238,7 @@ public class Brain<E extends LivingEntity> {
+@@ -161,6 +241,7 @@ public class Brain<E extends LivingEntity> {
      public <U> void eraseMemory(final MemoryModuleType<U> type) {
          MemorySlot<U> slot = this.getMemorySlotIfPresent(type);
          if (slot != null) {
@@ -116,7 +116,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
              slot.clear();
          }
      }
-@@ -191,8 +272,10 @@ public class Brain<E extends LivingEntity> {
+@@ -194,8 +275,10 @@ public class Brain<E extends LivingEntity> {
              }
  
              if (value == null) {
@@ -127,7 +127,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
                  slot.set(value, tileToLive);
              }
          }
-@@ -206,8 +289,10 @@ public class Brain<E extends LivingEntity> {
+@@ -209,8 +292,10 @@ public class Brain<E extends LivingEntity> {
              }
  
              if (value == null) {
@@ -138,7 +138,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
                  slot.set(value);
              }
          }
-@@ -255,6 +340,7 @@ public class Brain<E extends LivingEntity> {
+@@ -258,6 +343,7 @@ public class Brain<E extends LivingEntity> {
  
      public void setCoreActivities(final Set<Activity> activities) {
          this.coreActivities = activities;
@@ -146,7 +146,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
      }
  
      @Deprecated
-@@ -266,19 +352,7 @@ public class Brain<E extends LivingEntity> {
+@@ -269,19 +355,7 @@ public class Brain<E extends LivingEntity> {
      @Deprecated
      @VisibleForDebug
      public List<BehaviorControl<? super E>> getRunningBehaviors() {
@@ -167,7 +167,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
      }
  
      public void useDefaultActivity() {
-@@ -309,6 +383,8 @@ public class Brain<E extends LivingEntity> {
+@@ -312,6 +386,8 @@ public class Brain<E extends LivingEntity> {
              this.activeActivities.clear();
              this.activeActivities.addAll(this.coreActivities);
              this.activeActivities.add(activity);
@@ -176,7 +176,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
          }
      }
  
-@@ -329,7 +405,7 @@ public class Brain<E extends LivingEntity> {
+@@ -332,7 +408,7 @@ public class Brain<E extends LivingEntity> {
          if (gameTime - this.lastScheduleUpdate > 20L) {
              this.lastScheduleUpdate = gameTime;
              Activity scheduledActivity = this.schedule != null ? environmentAttributes.getValue(this.schedule, pos) : Activity.IDLE;
@@ -185,8 +185,8 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
                  this.setActiveActivityIfPossible(scheduledActivity);
              }
          }
-@@ -371,15 +447,17 @@ public class Brain<E extends LivingEntity> {
-                 .computeIfAbsent(activity, key -> Sets.newLinkedHashSet())
+@@ -374,15 +450,17 @@ public class Brain<E extends LivingEntity> {
+                 .computeIfAbsent(activity, key -> new LinkedHashSet<>())
                  .add(behavior);
          }
 +        this.onTasksChanged(); // DivineMC - Optimize entities
@@ -204,7 +204,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
      }
  
      public void tick(final ServerLevel level, final E body) {
-@@ -396,7 +474,15 @@ public class Brain<E extends LivingEntity> {
+@@ -399,7 +477,15 @@ public class Brain<E extends LivingEntity> {
      }
  
      private void forgetOutdatedMemories() {
@@ -221,7 +221,7 @@ index 2b92de5075c7257e71dfd1f8e207a96abd24599d..f7247c10a3ca280ccce05968ea7b779b
      }
  
      public void stopAll(final ServerLevel level, final E body) {
-@@ -404,31 +490,38 @@ public class Brain<E extends LivingEntity> {
+@@ -407,31 +493,38 @@ public class Brain<E extends LivingEntity> {
  
          for (BehaviorControl<? super E> behavior : this.getRunningBehaviors()) {
              behavior.doStop(level, body, timestamp);
@@ -328,7 +328,7 @@ index f78464bcbf82fdc7cbf43c2ee586586b2cdfa552..98b777bfe850952829cdb0fd584222bc
      public enum Status {
          STOPPED,
 diff --git a/net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos.java b/net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos.java
-index fe7403770b6c117cc2b9e5a3ab9f8554deed703c..eb8c1ed37d5133099d6fc75b1d4105a1aa2ddd45 100644
+index 250df9f734ccf3df66cc33525d319e56b05f51d4..a301dcf2d3fbe74455f9b3bead11e4b99c5f1b3f 100644
 --- a/net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos.java
 +++ b/net/minecraft/world/entity/ai/behavior/LongJumpToRandomPos.java
 @@ -129,6 +129,12 @@ public class LongJumpToRandomPos<E extends Mob> extends Behavior<E> {
@@ -398,7 +398,7 @@ index 3578ece216827fd5d8c1206c689fc608e97b50df..48477d2d246dc48ec2ac35dd24f668cc
          brain.setMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES, livingEntities);
          brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, new NearestVisibleLivingEntities(level, body, livingEntities));
 diff --git a/net/minecraft/world/entity/animal/goat/Goat.java b/net/minecraft/world/entity/animal/goat/Goat.java
-index b80f77a3b46737a46a053de197832aae35b31d58..c54e3441edd53a9db4006efbb39967a87ff806c1 100644
+index 2d5e80d6b93698778a7d762af9a85bd95811753a..0631acbbbbc7caee5071097784797c91b7bb913a 100644
 --- a/net/minecraft/world/entity/animal/goat/Goat.java
 +++ b/net/minecraft/world/entity/animal/goat/Goat.java
 @@ -93,6 +93,13 @@ public class Goat extends Animal {
@@ -408,7 +408,7 @@ index b80f77a3b46737a46a053de197832aae35b31d58..c54e3441edd53a9db4006efbb39967a8
 +        // DivineMC start - Optimize entities
 +        if (!this.getBrain().hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_VISIBLE_WANTED_ITEM)) {
 +            org.bxteam.divinemc.util.entity.SensorHelper.disableSensor(this, SensorType.NEAREST_ITEMS);
-+        } else if (net.minecraft.SharedConstants.IS_RUNNING_IN_IDE) {
++        } else if (net.minecraft.util.DevUtil.IS_RUNNING_IN_IDE) {
 +            throw new IllegalStateException("Goat Entity has a nearest visible wanted item memory module! This patch(Optimize-Brain, Goat.java changes) should probably be removed permanently!");
 +        }
 +        // DivineMC end - Optimize entities

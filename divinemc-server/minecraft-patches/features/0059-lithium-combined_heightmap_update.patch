@@ -10,10 +10,10 @@ As part of: Lithium (https://github.com/CaffeineMC/lithium)
 Licensed under: LGPL-3.0 (https://www.gnu.org/licenses/lgpl-3.0.html)
 
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
-index fedb00d2116025503ecd11f1c3ef6f5398c1f394..10f6577394054d648a55fd8bfb0d0a3daede9b4b 100644
+index 16494ae8fe51c48a92e1109d3a409ff602d3518d..6f54ae9348a4eb8f11a4585bc7713d2bb8a1f66d 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -393,10 +393,13 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -379,10 +379,13 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
          }
  
          Block newBlock = state.getBlock();
@@ -32,10 +32,10 @@ index fedb00d2116025503ecd11f1c3ef6f5398c1f394..10f6577394054d648a55fd8bfb0d0a3d
          if (wasEmpty != isEmpty) {
              this.level.getChunkSource().getLightEngine().updateSectionStatus(pos, isEmpty);
 diff --git a/net/minecraft/world/level/levelgen/Heightmap.java b/net/minecraft/world/level/levelgen/Heightmap.java
-index 0c71f3f394733bebd1f3f62832efbedfc78ca84b..1ed728640e8e65c272ce579f5102cfcec967bab9 100644
+index e2be8ee81695f220ee33d37b6cd48ec256fa9140..edd1a0200797a4ca7d736d861cae7b56f8ae2de1 100644
 --- a/net/minecraft/world/level/levelgen/Heightmap.java
 +++ b/net/minecraft/world/level/levelgen/Heightmap.java
-@@ -140,6 +140,12 @@ public class Heightmap {
+@@ -143,6 +143,12 @@ public class Heightmap {
          // Paper end - optimise heightmap access
      }
  

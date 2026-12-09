@@ -71,7 +71,7 @@ index a7f2cfa9277c898038f6b9e0a3401db51012b64c..744dfe8305aefaf598decd6f9a97dc3c
 +public record FileToUpgrade(org.bxteam.divinemc.region.IRegionFile file, List<ChunkPos> chunksToUpgrade) { // DivineMC - Buffered Linear region format
  }
 diff --git a/net/minecraft/util/worldupdate/RegionStorageUpgrader.java b/net/minecraft/util/worldupdate/RegionStorageUpgrader.java
-index b228cd6c54e8c8998923ab332882d99092769c67..653b5d8d8fa7c0b310933e6fa85b14ad366962aa 100644
+index 1004c8a3038f795b06b749c24191e0a522904222..42c607bd18737ebaab0551b84fedb1871243a187 100644
 --- a/net/minecraft/util/worldupdate/RegionStorageUpgrader.java
 +++ b/net/minecraft/util/worldupdate/RegionStorageUpgrader.java
 @@ -36,7 +36,7 @@ import org.slf4j.Logger;
@@ -94,7 +94,7 @@ index b228cd6c54e8c8998923ab332882d99092769c67..653b5d8d8fa7c0b310933e6fa85b14ad
          }
 @@ -176,7 +176,7 @@ public class RegionStorageUpgrader {
                  int zOffset = Integer.parseInt(regex.group(2)) << 5;
-                 List<ChunkPos> chunkPositions = Lists.newArrayList();
+                 List<ChunkPos> chunkPositions = new ArrayList<>();
  
 -                try (RegionFile regionSource = new RegionFile(info, regionFile.toPath(), regionFolder, true)) {
 +                try (org.bxteam.divinemc.region.IRegionFile regionSource = net.minecraft.world.level.chunk.storage.RegionFileStorage.createNew(info, regionFile.toPath(), regionFolder, true)) { // DivineMC - Buffered Linear region format
@@ -111,7 +111,7 @@ index b228cd6c54e8c8998923ab332882d99092769c67..653b5d8d8fa7c0b310933e6fa85b14ad
              if (this.previousWriteFuture != null) {
                  this.previousWriteFuture.join();
 diff --git a/net/minecraft/world/level/chunk/storage/RegionFile.java b/net/minecraft/world/level/chunk/storage/RegionFile.java
-index 4dc11a9dbe9b816be0f609be6c432814e4b74a42..a8b40ffdd2b5090751b78a75f5bd4d8d5ea13981 100644
+index 2200bb28b9bcca363bc4770a789ff996e463f861..02ca329f23c9c13ad3cf520b08f26148f19f93a2 100644
 --- a/net/minecraft/world/level/chunk/storage/RegionFile.java
 +++ b/net/minecraft/world/level/chunk/storage/RegionFile.java
 @@ -22,7 +22,7 @@ import net.minecraft.world.level.ChunkPos;

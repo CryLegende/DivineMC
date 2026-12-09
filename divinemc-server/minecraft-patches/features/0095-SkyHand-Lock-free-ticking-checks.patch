@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Lock-free ticking checks
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-index ffebf9b696969ea45298694dfe8d791bf28152a9..d64f49db1b94ef29fc5a97c504fc04dd275c83e9 100644
+index 7dfc6a704da05a062c641065d0d3e25e1ddad7da..1fad610bd7aa88cc96755c4135c665ed56179ff0 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-@@ -1372,8 +1372,8 @@ public final class ChunkHolderManager {
+@@ -1373,8 +1373,8 @@ public final class ChunkHolderManager {
      }
  
      // DivineMC start - Optimize Moonrise - primitive long sets
@@ -20,10 +20,10 @@ index ffebf9b696969ea45298694dfe8d791bf28152a9..d64f49db1b94ef29fc5a97c504fc04dd
      public void markBlockTicking(@org.jetbrains.annotations.NotNull NewChunkHolder newChunkHolder) {
          this.blockTickingChunkHolders.add(newChunkHolder.getCachedLongPos());
 diff --git a/net/minecraft/world/level/storage/SavedDataStorage.java b/net/minecraft/world/level/storage/SavedDataStorage.java
-index ed2a06dc1e24f0fafd8332ca2e1a6b44b09130a1..2976d55c87705767b732b64e266b7468f33d50e0 100644
+index c0b0b103533d18d5aead390eb4687d439adc4a2b..48369dcdbbd1c3cb842bbca846b4fa1b42f1f931 100644
 --- a/net/minecraft/world/level/storage/SavedDataStorage.java
 +++ b/net/minecraft/world/level/storage/SavedDataStorage.java
-@@ -63,6 +63,13 @@ public class SavedDataStorage implements AutoCloseable {
+@@ -64,6 +64,13 @@ public class SavedDataStorage implements AutoCloseable {
      }
  
      public <T extends SavedData> T computeIfAbsent(final SavedDataType<T> type) {

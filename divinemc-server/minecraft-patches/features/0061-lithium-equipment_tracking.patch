@@ -187,10 +187,10 @@ index 1aa888376784dfc9ddd9c4e2493031ff2a564b59..683ffa16e758e615597023602ec43d6e
 +    // DivineMC end - lithium: equipment_tracking
  }
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 31fd634c16ac9203cb30279e255e469b3ba9f0ce..137b67fd84632f0d63311657363ad5b02956d3b2 100644
+index 73b79aa6349cfc687b50e96cfdcc16f597655aa0..2da34fc14909bd271cd076aac89c77dc06ffe90a 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -458,9 +458,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -452,9 +452,17 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              });
          }
  
@@ -210,7 +210,7 @@ index 31fd634c16ac9203cb30279e255e469b3ba9f0ce..137b67fd84632f0d63311657363ad5b0
  
          super.baseTick();
          ProfilerFiller profiler = Profiler.get();
-@@ -3663,6 +3671,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3696,6 +3704,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      public void detectEquipmentUpdates() {
          Map<EquipmentSlot, ItemStack> changedItems = this.collectEquipmentChanges(this.lastEquipmentItems);
          if (changedItems != null) {
@@ -218,7 +218,7 @@ index 31fd634c16ac9203cb30279e255e469b3ba9f0ce..137b67fd84632f0d63311657363ad5b0
              this.handleHandSwap(changedItems);
              if (!changedItems.isEmpty()) {
                  this.handleEquipmentChanges(changedItems);
-@@ -3671,6 +3680,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3704,6 +3713,14 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
      }
  
      protected @Nullable Map<EquipmentSlot, ItemStack> collectEquipmentChanges(final Map<EquipmentSlot, ItemStack> lastEquipmentItems) {
@@ -234,10 +234,10 @@ index 31fd634c16ac9203cb30279e255e469b3ba9f0ce..137b67fd84632f0d63311657363ad5b0
          // Paper start - EntityEquipmentChangedEvent
          record EquipmentChangeImpl(org.bukkit.inventory.ItemStack oldItem, org.bukkit.inventory.ItemStack newItem) implements io.papermc.paper.event.entity.EntityEquipmentChangedEvent.EquipmentChange {
 diff --git a/net/minecraft/world/entity/decoration/ArmorStand.java b/net/minecraft/world/entity/decoration/ArmorStand.java
-index 680a82a8bace4d264b94b713b7d8e7b883821dd5..5c282614944b2acc27fdb5baae863d006df9df00 100644
+index 3405831b85aef824b1e1581c8baeb7251d1998ca..c269ebab508a538addc3e6df59f1e8f1d51e1fd4 100644
 --- a/net/minecraft/world/entity/decoration/ArmorStand.java
 +++ b/net/minecraft/world/entity/decoration/ArmorStand.java
-@@ -557,8 +557,9 @@ public class ArmorStand extends LivingEntity {
+@@ -567,8 +567,9 @@ public class ArmorStand extends LivingEntity {
          maxUpStep = level().purpurConfig.armorstandStepHeight; // Purpur - Add option to set armorstand step height
          if (!this.canTick) {
              if (this.noTickEquipmentDirty) {

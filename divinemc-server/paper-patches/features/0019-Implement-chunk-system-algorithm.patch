@@ -46,10 +46,10 @@ index b9f788693b0c4be48e8a923a3dec50555d135e7e..4f727a8a6885d0b119fa1c1dfeb96960
  
      public static final long IO_QUEUE_HOLD_TIME = (long)(25.0e6); // 25ms
 diff --git a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-index e45c9af2515586dc5b27e426f67ba60214b6e746..21be5e5cf726743822506bcff7d7ac9301059d37 100644
+index 8d4adf86eef89c91b36b78c14acb64763e8fec26..203d8e4ff9bafb4a8bec137439c5d1cd241d0b12 100644
 --- a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-@@ -221,7 +221,7 @@ public class GlobalConfiguration extends ConfigurationPart {
+@@ -413,7 +413,7 @@ public class GlobalConfiguration extends ConfigurationPart {
          @PostProcess
          private void postProcess() {
              ca.spottedleaf.moonrise.common.util.FMA.init();

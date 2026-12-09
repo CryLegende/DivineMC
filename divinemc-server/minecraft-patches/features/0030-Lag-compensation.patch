@@ -5,10 +5,10 @@ Subject: [PATCH] Lag compensation
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 4def0259f66059ece009d152244d7704d63142e9..19df2c7146ed034a0a6edbbd9d8b37531edfc7e0 100644
+index 89950a3d1f64b6858db7b394f495acd71dc665ad..ecb0efca78e3cffbd6e3e2c1846b1224c5f4a092 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -334,6 +334,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -337,6 +337,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      public static final long SERVER_INIT = System.nanoTime(); // Paper - Lag compensation
      public boolean lagging = false; // Purpur - Lagging threshold
      protected boolean upnp = false; // Purpur - UPnP Port Forwarding
@@ -16,7 +16,7 @@ index 4def0259f66059ece009d152244d7704d63142e9..19df2c7146ed034a0a6edbbd9d8b3753
      // Paper start - improve tick loop
      public final ca.spottedleaf.common.time.TickData tickTimes1s  = new ca.spottedleaf.common.time.TickData(java.util.concurrent.TimeUnit.SECONDS.toNanos(1L));
      public final ca.spottedleaf.common.time.TickData tickTimes5s  = new ca.spottedleaf.common.time.TickData(java.util.concurrent.TimeUnit.SECONDS.toNanos(5L));
-@@ -1634,6 +1635,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1641,6 +1642,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
  
          this.server.spark.tickStart(); // Paper - spark
@@ -25,7 +25,7 @@ index 4def0259f66059ece009d152244d7704d63142e9..19df2c7146ed034a0a6edbbd9d8b3753
          this.tickCount++;
          this.tickRateManager.tick();
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 66479ac104b039bf5a6e8b72117a7739935d91a5..6a1bd0dd84dc15d0f6260a15649d13d1c7cfd59d 100644
+index ac3ba9dfc3cf7aeae2079fcba75fe2580b759078..523b393943f5bf69966e4a9569ae922628c5a2c2 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -241,6 +241,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -36,7 +36,7 @@ index 66479ac104b039bf5a6e8b72117a7739935d91a5..6a1bd0dd84dc15d0f6260a15649d13d1
  
      @Override
      public @Nullable LevelChunk getChunkIfLoaded(int x, int z) {
-@@ -867,6 +868,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -866,6 +867,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
          }
  
@@ -46,10 +46,10 @@ index 66479ac104b039bf5a6e8b72117a7739935d91a5..6a1bd0dd84dc15d0f6260a15649d13d1
          if (runs) {
              this.tickTime();
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 68c91e8cc3a604a579f4347e740411f37e823b5f..31fd634c16ac9203cb30279e255e469b3ba9f0ce 100644
+index 32f2cca0693c61f632c73a21a50cae93d6bc7659..73b79aa6349cfc687b50e96cfdcc16f597655aa0 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -546,12 +546,24 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -543,12 +543,24 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              }
          }
  
@@ -101,7 +101,7 @@ index 7ec15f3d3a770e1e9e2fbac29dd38e947bb07091..a3c119c89aff9eb776b647a811ac9e4d
          return this.portal.getPortalDestination(serverLevel, entity, this.entryPosition);
      }
 diff --git a/net/minecraft/world/entity/item/ItemEntity.java b/net/minecraft/world/entity/item/ItemEntity.java
-index d48781789c08cf6cd48ab5157cb5e3fe55519844..3641edda8b06cc454d8c05ab6ec9624cf81d88f1 100644
+index e3911d66bb8951c1ded6078de29ab8dc80c8a087..1e83a61e19968a48bb40ce06e60689f1d047138f 100644
 --- a/net/minecraft/world/entity/item/ItemEntity.java
 +++ b/net/minecraft/world/entity/item/ItemEntity.java
 @@ -147,8 +147,25 @@ public class ItemEntity extends Entity implements TraceableEntity {
@@ -131,7 +131,7 @@ index d48781789c08cf6cd48ab5157cb5e3fe55519844..3641edda8b06cc454d8c05ab6ec9624c
              this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
          } else {
 diff --git a/net/minecraft/world/item/Item.java b/net/minecraft/world/item/Item.java
-index aef1a9cb52efc2f432f8015f5aef5a76fe1014d5..ca407928a195a9bc63b3e5cd59feec2b68048d5a 100644
+index 12ef24f55214c36eac6a2ea3eee89d5a55305640..a4de76042ddafea05ac983b97845eb4a7b4b9d41 100644
 --- a/net/minecraft/world/item/Item.java
 +++ b/net/minecraft/world/item/Item.java
 @@ -322,10 +322,25 @@ public class Item implements ItemLike, FeatureElement {
@@ -162,10 +162,10 @@ index aef1a9cb52efc2f432f8015f5aef5a76fe1014d5..ca407928a195a9bc63b3e5cd59feec2b
              return !itemStack.has(DataComponents.BLOCKS_ATTACKS) && !itemStack.has(DataComponents.KINETIC_WEAPON) ? 0 : 72000;
          }
 diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
-index 8f504f2a36490e9afcdedfc89b91fc3f420820be..58da6c986924121f93fa2385f561cbaf0b93f8dd 100644
+index 7f2541618cae917cb43ab7ca1645352d81413796..d4178381eb9259ba2820108712bfea83ad5984f3 100644
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -351,14 +351,22 @@ public abstract class BlockBehaviour implements FeatureElement {
+@@ -353,14 +353,22 @@ public abstract class BlockBehaviour implements FeatureElement {
      protected void tick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
      }
  
@@ -189,12 +189,12 @@ index 8f504f2a36490e9afcdedfc89b91fc3f420820be..58da6c986924121f93fa2385f561cbaf
 +        return lagCompensation(player.getDestroySpeed(state) / destroySpeed / modifier, player); // DivineMC - Lag compensation
      }
  
-     protected void spawnAfterBreak(final BlockState state, final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience) {
+     protected void spawnAfterBreak(
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
-index 40f0220d6037da1c26b6eb127f69139f2f343bcd..4c520643a19593c8bf998487b242993c86f10e34 100644
+index 2cd6aaa4ce4e3be8ee2979d1cad20248f63977ad..dde0fe110cbb79018d5259e02047fc7055b1f019 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -947,6 +947,19 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -933,6 +933,19 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
              this.ticker = ticker;
          }
  
@@ -214,7 +214,7 @@ index 40f0220d6037da1c26b6eb127f69139f2f343bcd..4c520643a19593c8bf998487b242993c
          @Override
          public void tick() {
              if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
-@@ -957,7 +970,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -943,7 +956,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
                          profiler.push(this::getType);
                          BlockState blockState = LevelChunk.this.getBlockState(pos);
                          if (this.blockEntity.getType().isValid(blockState)) {
@@ -228,10 +228,10 @@ index 40f0220d6037da1c26b6eb127f69139f2f343bcd..4c520643a19593c8bf998487b242993c
                              // Paper start - Remove the Block Entity if it's invalid
                          } else {
 diff --git a/net/minecraft/world/level/material/LavaFluid.java b/net/minecraft/world/level/material/LavaFluid.java
-index 6f39358dd4a2fbdb3188bc04839909c52fb4d0e1..aa126059ecdbcd0819101aefc23249e5b3da4e9b 100644
+index 049e1035846b98a260791675c9d6ed0dbfd906fc..c9ac54da6f47dc4c3f126d9ba615a10081b990ff 100644
 --- a/net/minecraft/world/level/material/LavaFluid.java
 +++ b/net/minecraft/world/level/material/LavaFluid.java
-@@ -189,9 +189,22 @@ public abstract class LavaFluid extends FlowingFluid {
+@@ -168,9 +168,22 @@ public class LavaFluid extends FlowingFluid {
          return state.getHeight(level, pos) >= 0.44444445F && other.is(FluidTags.WATER);
      }
  
@@ -256,10 +256,10 @@ index 6f39358dd4a2fbdb3188bc04839909c52fb4d0e1..aa126059ecdbcd0819101aefc23249e5
  
      @Override
 diff --git a/net/minecraft/world/level/material/WaterFluid.java b/net/minecraft/world/level/material/WaterFluid.java
-index e52362ae20646f0311262853af0cdc690a603b52..15c6f3d9575344595f5e8513e1e30920a0e24df9 100644
+index 2aacb92b30387d1847442c532d34f7d9758c9fc3..0c27b3806e9a57c59f8a4e89644d8361efb93174 100644
 --- a/net/minecraft/world/level/material/WaterFluid.java
 +++ b/net/minecraft/world/level/material/WaterFluid.java
-@@ -123,8 +123,16 @@ public abstract class WaterFluid extends FlowingFluid {
+@@ -85,8 +85,16 @@ public class WaterFluid extends FlowingFluid {
          return 1;
      }
  

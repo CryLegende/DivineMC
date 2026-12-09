@@ -7,7 +7,7 @@ Original project: https://github.com/LeavesMC/Leaves
 Original license: GPLv3
 
 diff --git a/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java b/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java
-index 08e253662a2c183c0ab53a51cc07485cff33bf2c..9ba33e2bbb7fb8309bfadecd6f5d370a7c9bead0 100644
+index 8afe7b31af649999d8848912a9edff1e10d4d3b7..33f8def8c27c095004cbfd12ea1e2f94f44baf33 100644
 --- a/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java
 +++ b/net/minecraft/network/protocol/common/custom/CustomPacketPayload.java
 @@ -40,13 +40,22 @@ public interface CustomPacketPayload {
@@ -35,10 +35,10 @@ index 08e253662a2c183c0ab53a51cc07485cff33bf2c..9ba33e2bbb7fb8309bfadecd6f5d370a
          };
      }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 00a1ae910d3d5459df6426ce8ac66f18f784da25..0ce1ed228f942948f7ab9dd88ec8dc1de769d535 100644
+index 4ceb12e187861064af62adcac63c8eb6ee5905d8..6343fad4113f85f2aec6b655375e6cf05f3b7fce 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1938,6 +1938,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1946,6 +1946,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
          profiler.popPush("server gui refresh");
  
@@ -48,18 +48,18 @@ index 00a1ae910d3d5459df6426ce8ac66f18f784da25..0ce1ed228f942948f7ab9dd88ec8dc1d
              tickable.run();
          }
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index fad5c662280084b734afd6a7d1c24d6caaa45637..2236cc746a7085a4c3b48f17fcf5493e4db9631c 100644
+index 74f9202f1129736f37e78e671aa4cb85d7631e44..def47cf31e50f7c1c64524365df6d191ca7ee210 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -62,6 +62,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
-     public @Nullable String clientBrand;
+@@ -70,6 +70,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     // Paper start - retain certain values
      public final java.util.Set<String> pluginMessagerChannels;
      // Paper end - retain certain values
 +    public final GameProfile profile; // DivineMC - Leaves Protocol Core
  
      public ServerCommonPacketListenerImpl(final MinecraftServer server, final Connection connection, final CommonListenerCookie cookie) {
          this.server = server;
-@@ -75,6 +76,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -83,6 +84,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
          this.pluginMessagerChannels = cookie.channels();
          this.keepAlive = cookie.keepAlive();
          // Paper end
@@ -67,10 +67,10 @@ index fad5c662280084b734afd6a7d1c24d6caaa45637..2236cc746a7085a4c3b48f17fcf5493e
      }
  
      // Paper start - configuration phase API
-@@ -160,6 +162,17 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -180,6 +182,17 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+             default:
+         }
  
-     @Override
-     public void handleCustomPayload(final ServerboundCustomPayloadPacket packet) {
 +        // DivineMC start - Leaves Protocol Core
 +        if (packet.payload() instanceof org.leavesmc.leaves.protocol.core.LeavesCustomPayload leavesPayload) {
 +            org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handlePayload(org.leavesmc.leaves.protocol.core.ProtocolUtils.createSelector(this), leavesPayload);
@@ -85,7 +85,7 @@ index fad5c662280084b734afd6a7d1c24d6caaa45637..2236cc746a7085a4c3b48f17fcf5493e
          // Paper start
          if (!(packet.payload() instanceof final net.minecraft.network.protocol.common.custom.DiscardedPayload discardedPayload)) {
              return;
-@@ -225,6 +238,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -246,6 +259,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
          final String channel = new String(data, from, length, java.nio.charset.StandardCharsets.US_ASCII);
          if (register) {
              bridge.addChannel(channel);
@@ -94,10 +94,10 @@ index fad5c662280084b734afd6a7d1c24d6caaa45637..2236cc746a7085a4c3b48f17fcf5493e
              bridge.removeChannel(channel);
          }
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 5ff4e10d1a5460a5868fedd97912e23f15dc690f..0e106111d79ac6dbbd08328b852a938033e6fc5c 100644
+index ee704b9a97a982cdbdc9190f0886e60ec4d4903f..f1ae70e94230c4578a79f1adca3b2dd2258481c5 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -256,6 +256,8 @@ public abstract class PlayerList {
+@@ -255,6 +255,8 @@ public abstract class PlayerList {
              return;
          }
  
@@ -106,15 +106,15 @@ index 5ff4e10d1a5460a5868fedd97912e23f15dc690f..0e106111d79ac6dbbd08328b852a9380
          final net.kyori.adventure.text.Component jm = playerJoinEvent.joinMessage();
  
          if (jm != null && !jm.equals(net.kyori.adventure.text.Component.empty())) { // Paper - Adventure
-@@ -444,6 +446,7 @@ public abstract class PlayerList {
+@@ -443,6 +445,7 @@ public abstract class PlayerList {
          return this.remove(player, net.kyori.adventure.text.Component.translatable("multiplayer.player.left", net.kyori.adventure.text.format.NamedTextColor.YELLOW, io.papermc.paper.configuration.GlobalConfiguration.get().messages.useDisplayNameInQuitMessage ? player.getBukkitEntity().displayName() : io.papermc.paper.adventure.PaperAdventure.asAdventure(player.getDisplayName())));
      }
-     public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player, final net.kyori.adventure.text.Component leaveMessage) {
+     public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player, final net.kyori.adventure.text.@Nullable Component leaveMessage) {
 +        org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handlePlayerLeave(player); // DivineMC - Leaves Protocol Core
          // Paper end - Fix kick event leave message not being sent
          org.purpurmc.purpur.task.BossBarTask.removeFromAll(player.getBukkitEntity()); // Purpur - Implement TPSBar
          ServerLevel level = player.level();
-@@ -1349,5 +1352,6 @@ public abstract class PlayerList {
+@@ -1358,5 +1361,6 @@ public abstract class PlayerList {
              player.connection.send(recipes);
              player.getRecipeBook().sendInitialRecipeBook(player);
          }

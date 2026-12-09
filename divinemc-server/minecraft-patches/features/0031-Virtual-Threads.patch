@@ -5,23 +5,23 @@ Subject: [PATCH] Virtual Threads
 
 
 diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
-index 6d0c05c6558e94730d6acfeb766dbf30259d5082..f5e41658d480e6d85e63e07aa5d69f0993ec2b7d 100644
+index b18e14f2e41c879178587fec00d8e2c4b743035d..14bfc5ac5031a69b44d7b452be98cda501ccb43c 100644
 --- a/net/minecraft/commands/Commands.java
 +++ b/net/minecraft/commands/Commands.java
-@@ -511,7 +511,7 @@ public class Commands {
+@@ -461,7 +461,7 @@ public class Commands {
      }
  
-     // Fixed pool, but with discard policy
+     // Paper start - Perf: Async command map building
 -    public static final java.util.concurrent.ExecutorService COMMAND_SENDING_POOL = new java.util.concurrent.ThreadPoolExecutor(
 +    public static final java.util.concurrent.ExecutorService COMMAND_SENDING_POOL = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.virtualThreadsEnabled && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.virtualCommandBuilderScheduler ? java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor() : new java.util.concurrent.ThreadPoolExecutor( // DivineMC - Virtual Threads
          2, 2, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
          new java.util.concurrent.LinkedBlockingQueue<>(),
          new com.google.common.util.concurrent.ThreadFactoryBuilder()
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 19df2c7146ed034a0a6edbbd9d8b37531edfc7e0..e05946fadd45552fa90e948e6e6db421f2d0d10a 100644
+index ecb0efca78e3cffbd6e3e2c1846b1224c5f4a092..ae17f69dc90a953abd647942b601e9ef52bcce2b 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -2893,8 +2893,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2912,8 +2912,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
      }
  
@@ -36,10 +36,10 @@ index 19df2c7146ed034a0a6edbbd9d8b37531edfc7e0..e05946fadd45552fa90e948e6e6db421
  
      public ChatDecorator getChatDecorator() {
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index e62c31f2e7341e7f1c03efaf11218897b713900b..4adf0976f6637f05f41ec0972068dd3216ccd436 100644
+index 9bbc6496293e50a69a4a1907e2f20ac3fcd0da23..8b9785737a6fdd8ca963b25b5d16e6ccc4b3d270 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -881,8 +881,11 @@ public class ServerGamePacketListenerImpl
+@@ -883,8 +883,11 @@ public class ServerGamePacketListenerImpl
      }
  
      // Paper start - AsyncTabCompleteEvent
@@ -54,7 +54,7 @@ index e62c31f2e7341e7f1c03efaf11218897b713900b..4adf0976f6637f05f41ec0972068dd32
  
      @Override
 diff --git a/net/minecraft/server/network/ServerTextFilter.java b/net/minecraft/server/network/ServerTextFilter.java
-index 7cab67757b4a7f3f3a3ff373b20bc75176497e1d..de225462700672ba2e386ef5331a53a289481c7f 100644
+index 46e60f6e834a8ddf7d088cb11f3ec8cf6782feca..71b92d9bf9234f412c278b3fed17d31d3e07b0e3 100644
 --- a/net/minecraft/server/network/ServerTextFilter.java
 +++ b/net/minecraft/server/network/ServerTextFilter.java
 @@ -44,7 +44,11 @@ public abstract class ServerTextFilter implements AutoCloseable {

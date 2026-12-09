@@ -740,7 +740,7 @@ public final class PluginOperations {
                 throw new Refusal(text(subject + jar.fileName() + " needs a newer server (api-version " + description.getAPIVersion() + ").", RED));
             }
             if (version.isOlderThan(((CraftServer) Bukkit.getServer()).minimumAPI)) {
-                throw new Refusal(text(subject + jar.fileName() + " has api-version " + description.getAPIVersion() + ", below the minimum-api of bukkit.yml.", RED));
+                throw new Refusal(text(subject + jar.fileName() + " has api-version " + description.getAPIVersion() + ", below misc.minimum-api of paper-global.yml.", RED));
             }
         }
     }

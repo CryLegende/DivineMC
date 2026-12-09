@@ -134,10 +134,10 @@ index b938e10fe5b5f3aae1d18ee769827535ed543a9c..65279b69f439ba9cb4ff81bc57638f2d
          @Override
          default void validate(final ValidationContextSource validator) {
 diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
-index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb080968d0b 100644
+index b2a77baec96751f150f8bbcee18ec78b209affd2..263fd96f60708a38dcdf52487663d14ae6b50f4e 100644
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -80,8 +80,68 @@ public class PlayerAdvancements {
+@@ -79,8 +79,68 @@ public class PlayerAdvancements {
  
      public void clearTriggers() {
          this.activeTriggers.clear();
@@ -206,7 +206,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb0
      public void reload(final ServerAdvancementManager manager) {
          this.clearTriggers();
          this.progress.clear();
-@@ -91,6 +151,7 @@ public class PlayerAdvancements {
+@@ -90,6 +150,7 @@ public class PlayerAdvancements {
          this.isFirstPacket = true;
          this.lastSelectedTab = null;
          this.tree = manager.tree();
@@ -214,10 +214,10 @@ index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb0
          this.load(manager);
      }
  
-@@ -130,6 +191,12 @@ public class PlayerAdvancements {
+@@ -129,6 +190,12 @@ public class PlayerAdvancements {
  
      public void save() {
-         if (org.spigotmc.SpigotConfig.disableAdvancementSaving) return; // Spigot
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().advancements.disableSaving) return; // Spigot
 +        // SkyHand start - lean player saves: the file already holds this progress
 +        if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.leanPlayerSaves && !this.skyhand$unsaved) {
 +            return;
@@ -227,7 +227,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb0
          JsonElement json = this.codec.encodeStart(JsonOps.INSTANCE, this.asData()).getOrThrow();
          // DivineMC start - SkyHand: async player data writes
          final Path path = this.playerSavePath;
-@@ -181,6 +248,7 @@ public class PlayerAdvancements {
+@@ -180,6 +247,7 @@ public class PlayerAdvancements {
              // Paper end - Add PlayerAdvancementCriterionGrantEvent
              this.unregisterListeners(holder);
              this.progressChanged.add(holder);
@@ -235,15 +235,15 @@ index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb0
              result = true;
              if (!wasDone && progress.isDone()) {
                  // Paper start - Add Adventure message to PlayerAdvancementDoneEvent
-@@ -222,6 +290,7 @@ public class PlayerAdvancements {
-         if (progress.revokeProgress(criterion)) {
+@@ -229,6 +297,7 @@ public class PlayerAdvancements {
+ 
              this.registerListeners(advancement);
              this.progressChanged.add(advancement);
 +            this.skyhand$unsaved = true; // SkyHand - lean player saves
              result = true;
+             if (wasDone && !progress.isDone()) new io.papermc.paper.event.player.PlayerAdvancementRevokeEvent(this.player.getBukkitEntity(), advancement.toBukkit()).callEvent(); // Paper - Add PlayerAdvancementRevokeEvent
          }
- 
-@@ -352,6 +421,7 @@ public class PlayerAdvancements {
+@@ -360,6 +429,7 @@ public class PlayerAdvancements {
  
      private <T extends CriterionTriggerInstance> void addListener(final Criterion<T> typeAndInstance, final PlayerAdvancements.TriggerInstanceKey criterion) {
          this.getOrCreateTriggerMapForType(typeAndInstance.trigger()).put(criterion, typeAndInstance.triggerInstance());
@@ -251,7 +251,7 @@ index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb0
      }
  
      public <T extends CriterionTriggerInstance> @Nullable Map<PlayerAdvancements.TriggerInstanceKey, T> getTriggerMapForType(final CriterionTrigger<T> type) {
-@@ -360,6 +430,12 @@ public class PlayerAdvancements {
+@@ -368,6 +438,12 @@ public class PlayerAdvancements {
  
      private <T extends CriterionTriggerInstance> void removeListener(final CriterionTrigger<T> type, final PlayerAdvancements.TriggerInstanceKey criterion) {
          Map<PlayerAdvancements.TriggerInstanceKey, T> map = this.getTriggerMapForType(type);
@@ -265,13 +265,13 @@ index 156db7bf20db5821c00646af38d0129c044e9705..04d81f5fd55a548211a82f5a2fef9eb0
              map.remove(criterion);
              if (map.isEmpty()) {
 diff --git a/net/minecraft/stats/ServerStatsCounter.java b/net/minecraft/stats/ServerStatsCounter.java
-index a25f9a2522e5a45d2deebe2ec5422cce1d158f3b..6a518c77056e8a2f17d101e57a3945a5b14fc84b 100644
+index e57c55f6262231d1ec6918f3287017befecfef8d..8a7d06230f5abe7e3ff700688d86343ab8bea19d 100644
 --- a/net/minecraft/stats/ServerStatsCounter.java
 +++ b/net/minecraft/stats/ServerStatsCounter.java
-@@ -91,6 +91,24 @@ public class ServerStatsCounter extends StatsCounter {
+@@ -90,6 +90,24 @@ public class ServerStatsCounter extends StatsCounter {
  
      public void save() {
-         if (org.spigotmc.SpigotConfig.disableStatSaving) return; // Spigot
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().stats.disableSaving) return; // Spigot
 +        // SkyHand start - lean player saves: copy the counters here, build the JSON on the writer thread
 +        if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.leanPlayerSaves && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.asyncPlayerDataWrites) {
 +            final Object2IntOpenHashMap<Stat<?>> copy;
@@ -293,7 +293,7 @@ index a25f9a2522e5a45d2deebe2ec5422cce1d158f3b..6a518c77056e8a2f17d101e57a3945a5
          // DivineMC start - SkyHand: async player data writes
          final JsonElement json = this.toJson();
          final Path path = this.file;
-@@ -124,8 +142,14 @@ public class ServerStatsCounter extends StatsCounter {
+@@ -123,8 +141,14 @@ public class ServerStatsCounter extends StatsCounter {
      }
  
      protected JsonElement toJson() {

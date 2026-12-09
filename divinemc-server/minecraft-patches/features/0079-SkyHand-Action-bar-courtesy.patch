@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Action bar courtesy
 
 
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index 2236cc746a7085a4c3b48f17fcf5493e4db9631c..ca1883aff02d756a70beb0af16565b9847ef6f55 100644
+index def47cf31e50f7c1c64524365df6d191ca7ee210..8d6c8770430f905492507eb9d44c369f64b10071 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -63,6 +63,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -71,6 +71,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
      public final java.util.Set<String> pluginMessagerChannels;
      // Paper end - retain certain values
      public final GameProfile profile; // DivineMC - Leaves Protocol Core
@@ -16,7 +16,7 @@ index 2236cc746a7085a4c3b48f17fcf5493e4db9631c..ca1883aff02d756a70beb0af16565b98
  
      public ServerCommonPacketListenerImpl(final MinecraftServer server, final Connection connection, final CommonListenerCookie cookie) {
          this.server = server;
-@@ -419,6 +420,14 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -440,6 +441,14 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
              serverGamePacketListener.player.compassTarget = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(defaultSpawnPositionPacket.respawnData().pos(), serverGamePacketListener.getPlayer().level());
          }
          // CraftBukkit end

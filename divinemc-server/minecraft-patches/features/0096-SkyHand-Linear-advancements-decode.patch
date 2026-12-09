@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Linear advancements decode
 
 
 diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
-index 04d81f5fd55a548211a82f5a2fef9eb080968d0b..8b460abac246fa9d35ef4bc8774463a520a118f3 100644
+index 263fd96f60708a38dcdf52487663d14ae6b50f4e..feff763c6aa62527418974aa8aea655f7c34aec9 100644
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -445,7 +445,7 @@ public class PlayerAdvancements {
+@@ -453,7 +453,7 @@ public class PlayerAdvancements {
      }
  
      private record Data(Map<Identifier, AdvancementProgress> map) {

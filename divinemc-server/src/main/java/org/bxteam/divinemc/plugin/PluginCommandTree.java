@@ -171,7 +171,7 @@ public final class PluginCommandTree {
         }
         if (node instanceof ShadowBrigNode shadow) {
             if (shadow.getHandle() instanceof LiteralCommandNode<?> literal) {
-                MinecraftServer.getServer().getCommands().getDispatcher().getRoot().addChild(PaperBrigadier.copyLiteral(label, (LiteralCommandNode) literal));
+                MinecraftServer.getServer().getCommands().upstreamDispatcher.getRoot().addChild(PaperBrigadier.copyLiteral(label, (LiteralCommandNode) literal));
                 return true;
             }
             return false;

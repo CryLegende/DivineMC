@@ -5,10 +5,10 @@ Subject: [PATCH] Option to disable saving of snowball and firework
 
 
 diff --git a/net/minecraft/world/entity/projectile/FireworkRocketEntity.java b/net/minecraft/world/entity/projectile/FireworkRocketEntity.java
-index 5b61c20fcac6825a1891c674870f40074eff22d3..31ccddfd24eba5d4a60ab731699ed1891a651b8d 100644
+index cbf8cc463de1b94da1c2d898de49de1b2e5a0efd..0e9696f90d011040af343399143cbe552490f017 100644
 --- a/net/minecraft/world/entity/projectile/FireworkRocketEntity.java
 +++ b/net/minecraft/world/entity/projectile/FireworkRocketEntity.java
-@@ -350,4 +350,14 @@ public class FireworkRocketEntity extends Projectile implements ItemSupplier {
+@@ -348,4 +348,14 @@ public class FireworkRocketEntity extends Projectile implements ItemSupplier {
          double dz = hurtEntity.position().z - this.position().z;
          return DoubleDoubleImmutablePair.of(dx, dz);
      }
@@ -24,14 +24,13 @@ index 5b61c20fcac6825a1891c674870f40074eff22d3..31ccddfd24eba5d4a60ab731699ed189
 +    // DivineMC end - Option to disable saving firework
  }
 diff --git a/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java b/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java
-index fdf11fa854b26ee31c862c3c3d9c158539048fb7..3e0822dab24e4d7f99338e240184311a9382d60f 100644
+index f1034165b2f2c0eabc7a3459dbb26f607ca058f6..554d5c068add66c746748de0d2c2cf949435186c 100644
 --- a/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java
 +++ b/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java
-@@ -97,4 +97,14 @@ public class Snowball extends ThrowableItemProjectile {
-             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.HIT); // CraftBukkit - add Bukkit remove cause
-         }
+@@ -63,4 +63,13 @@ public class Snowball extends ThrowableBallProjectile {
      }
-+
+     // Purpur end - options to extinguish fire blocks with snowballs
+ 
 +    // DivineMC start - Option to disable snowball saving
 +    @Override
 +    public boolean shouldBeSaved() {

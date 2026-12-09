@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Do not resend the position of a still vehicle
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 52d424f9aa1a5f09cd9427423b9fa1fabf69f542..940f81b6096fa3d60e4d893de28bc92a61d2c2de 100644
+index dd5ca51a2ccdd0f3f5fb8547746737523c701a4e..69fd85ab9970d104b89ff8e77f4bf34c812e0755 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -111,7 +111,9 @@ public class ServerEntity {
+@@ -107,7 +107,9 @@ public class ServerEntity {
  
      public void sendChanges() {
          // Paper start - optimise collisions
@@ -19,7 +19,7 @@ index 52d424f9aa1a5f09cd9427423b9fa1fabf69f542..940f81b6096fa3d60e4d893de28bc92a
              this.teleportDelay = 9999;
          }
          // Paper end - optimise collisions
-@@ -206,6 +208,20 @@ public class ServerEntity {
+@@ -201,6 +203,20 @@ public class ServerEntity {
                      boolean positionChanged = (dx * dx + dy * dy + dz * dz) >= 7.62939453125E-6D;
                      // Paper end - reduce allocation of Vec3 here
                      boolean shouldSendPosition = positionChanged || this.tickCount % 60 == 0;
@@ -27,7 +27,7 @@ index 52d424f9aa1a5f09cd9427423b9fa1fabf69f542..940f81b6096fa3d60e4d893de28bc92a
 +                    // Hard colliding entities (boats, minecarts, shulkers) are always sent in full precision, so a client
 +                    // that got the last packet already has their exact position: nothing to send while it stays the same.
 +                    if (stillVehicleSync) {
-+                        if (this.forceStateResync || this.wasRiding || shouldSendRotation || this.teleportDelay > 400
++                        if (this.wasRiding || shouldSendRotation || this.teleportDelay > 400
 +                            || this.wasOnGround != this.entity.onGround() || this.entity.getRequiresPrecisePosition()
 +                            || dx != 0.0D || dy != 0.0D || dz != 0.0D) {
 +                            this.teleportDelay = 9999;

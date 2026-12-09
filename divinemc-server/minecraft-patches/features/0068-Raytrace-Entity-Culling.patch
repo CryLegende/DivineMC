@@ -10,10 +10,10 @@ improves client FPS and blinds entity-ESP cheats (e.g. freecam/x-ray style hacks
 cannot see mobs, players or items through walls anymore).
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 7ed727cbb33e490257283400220ad6a2a3bc9918..e482645097fdbd6b0994b839cd0d5b56cd5e12e6 100644
+index 12fff24ffc8d71d90e7d143d48e7f0adec81f84c..6fd4a48d4b47766d254336e18e7676138d192bf2 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1555,6 +1555,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1519,6 +1519,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  && this.entity.broadcastToPlayer(player)
                  && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x(), this.entity.chunkPosition().z());
              // Paper end - Configurable entity tracking range by Y
@@ -22,10 +22,10 @@ index 7ed727cbb33e490257283400220ad6a2a3bc9918..e482645097fdbd6b0994b839cd0d5b56
              if (visibleToPlayer && !player.getBukkitEntity().canSeeChunkMapUpdatePlayer(this.entity.getBukkitEntity())) { // Paper - only consider hits // DivineMC - SparklyPaper: Optimize "canSee" checks
                  visibleToPlayer = false;
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 3246315c2b5c577c4c6e741e2d1b90c8d85e7f17..9da0181ab2067557e9747cbe69883c848a5766cb 100644
+index c6f66faf8b650e093c93f220bc1697dcfda530bb..05a17b64c9fa3580caa15181c95134d3207864d8 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -444,6 +444,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -448,6 +448,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      public boolean suppressTrackerForLogin = false; // Paper - Fire PlayerJoinEvent when Player is actually ready
      // CraftBukkit end
      public boolean isRealPlayer; // Paper
@@ -33,7 +33,7 @@ index 3246315c2b5c577c4c6e741e2d1b90c8d85e7f17..9da0181ab2067557e9747cbe69883c84
      public com.destroystokyo.paper.event.entity.@Nullable PlayerNaturallySpawnCreaturesEvent playerNaturallySpawnedEvent; // Paper - PlayerNaturallySpawnCreaturesEvent
      public org.bukkit.event.player.PlayerQuitEvent.@Nullable QuitReason quitReason = null; // Paper - Add API for quit reason; there are a lot of changes to do if we change all methods leading to the event
      private boolean tpsBar = false; // Purpur - Implement TPSBar
-@@ -834,6 +835,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -881,6 +882,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      public void doTick() {
          try {
@@ -42,7 +42,7 @@ index 3246315c2b5c577c4c6e741e2d1b90c8d85e7f17..9da0181ab2067557e9747cbe69883c84
                  super.tick();
                  if (!this.containerMenu.stillValid(this)) {
 diff --git a/net/minecraft/world/entity/EntityType.java b/net/minecraft/world/entity/EntityType.java
-index 8f0893d42dd56d8a3cac5d142f7d2b0d23eb435c..78d0c7af20b1fabc3994d34dab685a42d8e332a4 100644
+index 4a2d65ef911b0ae216c0bcebff2a9203591f4b71..2796770c759aaf31eabc9ac02f777d58ef382b99 100644
 --- a/net/minecraft/world/entity/EntityType.java
 +++ b/net/minecraft/world/entity/EntityType.java
 @@ -68,6 +68,7 @@ public class EntityType<T extends Entity> implements EntityTypeTest<Entity, T>,
@@ -54,10 +54,10 @@ index 8f0893d42dd56d8a3cac5d142f7d2b0d23eb435c..78d0c7af20b1fabc3994d34dab685a42
      private @Nullable Component description;
      private final Optional<ResourceKey<LootTable>> lootTable;
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 0721ac621feb0ca914c7d07f041f30beba67041f..181bf5479aa7a115fdb47b54b4247695299f8e17 100644
+index 9c7e48ce81138091086686cee6b89afb0ad31072..74b8e743745a7702cba2aede11537e3da169fa2f 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1162,6 +1162,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1145,6 +1145,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          }
          // DivineMC end - Imanity: Raytrace AntiXraySDK integration
          this.chunkPacketBlockController.onBlockChange(this, pos, blockState, oldState, updateFlags, updateLimit); // Paper - Anti-Xray

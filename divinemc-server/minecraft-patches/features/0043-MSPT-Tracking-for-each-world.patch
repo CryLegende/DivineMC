@@ -5,10 +5,10 @@ Subject: [PATCH] MSPT Tracking for each world
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 91d21762711c211ec8ae112c0c5597cf91ee6dcb..3cb1fe84dd7f619646401f05605e49c38a9a71f5 100644
+index 41ef99131df15210acbff5f60640ca022257158a..647155909c2f0c0d013c8228a2678e4b7f3cd227 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1800,7 +1800,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1808,7 +1808,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      // DivineMC start - Parallel world ticking
      private void tickLevel(ServerLevel serverLevel, BooleanSupplier haveTime) {
          try {
@@ -26,10 +26,10 @@ index 91d21762711c211ec8ae112c0c5597cf91ee6dcb..3cb1fe84dd7f619646401f05605e49c3
              CrashReport crashReport = CrashReport.forThrowable(levelTickingException, "Exception ticking world");
              serverLevel.fillReportDetails(crashReport);
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 284723baeab27efe2fdff01ea8d1e6940d24fe58..acdf3c2781828d76776e19140050c06ffb19d031 100644
+index 410f2cfd3cd5843ba505f42de74d65f3ccbdd603..96a92d0a2514e1c18844d62419d01abea2373e62 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -613,6 +613,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -615,6 +615,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      }
      // Paper end - chunk tick iteration
  

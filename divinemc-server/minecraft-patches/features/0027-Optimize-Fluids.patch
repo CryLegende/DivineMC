@@ -5,10 +5,10 @@ Subject: [PATCH] Optimize Fluids
 
 
 diff --git a/net/minecraft/world/level/block/LiquidBlock.java b/net/minecraft/world/level/block/LiquidBlock.java
-index 40f420fb65615e61e3d2e76a9308fe53eb50c04f..3da472a2fa325d3070601477f6f34ed102b1452e 100644
+index f6a829dc7771548cc4bf64a73e179eeec553ee6f..979ba5688a9a609a8f6ffeed64b25d793aa9a7b9 100644
 --- a/net/minecraft/world/level/block/LiquidBlock.java
 +++ b/net/minecraft/world/level/block/LiquidBlock.java
-@@ -224,6 +224,7 @@ public class LiquidBlock extends Block implements BucketPickup {
+@@ -225,6 +225,7 @@ public class LiquidBlock extends Block implements BucketPickup {
                      Block convertToBlock = level.getFluidState(pos).isSource() ? Blocks.OBSIDIAN : Blocks.COBBLESTONE;
                      // CraftBukkit start
                      if (org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockFormEvent(level, pos, convertToBlock.defaultBlockState(), Block.UPDATE_ALL)) {
@@ -17,10 +17,10 @@ index 40f420fb65615e61e3d2e76a9308fe53eb50c04f..3da472a2fa325d3070601477f6f34ed1
                      }
                      // CraftBukkit end
 diff --git a/net/minecraft/world/level/material/FlowingFluid.java b/net/minecraft/world/level/material/FlowingFluid.java
-index a88e19741228f33f3bb5f3045e8ab3fbe8e51491..632748833e4f5b87465ffb5596c9cb405d905cc5 100644
+index fb538662310b4b5053e87da63957a8ca4bd95d7c..6afb386c49ec9d63d696c0eed4f0434689c2c06f 100644
 --- a/net/minecraft/world/level/material/FlowingFluid.java
 +++ b/net/minecraft/world/level/material/FlowingFluid.java
-@@ -200,6 +200,7 @@ public abstract class FlowingFluid extends Fluid {
+@@ -198,6 +198,7 @@ public abstract class FlowingFluid extends Fluid {
                  BlockPos neighborPos = pos.relative(spread);
                  final BlockState neighborState = level.getBlockStateIfLoaded(neighborPos); // Paper - Prevent chunk loading from fluid flowing
                  if (neighborState == null) continue; // Paper - Prevent chunk loading from fluid flowing
@@ -28,7 +28,7 @@ index a88e19741228f33f3bb5f3045e8ab3fbe8e51491..632748833e4f5b87465ffb5596c9cb40
                  // CraftBukkit start
                  org.bukkit.block.Block source = org.bukkit.craftbukkit.block.CraftBlock.at(level, pos);
                  org.bukkit.event.block.BlockFromToEvent event = new org.bukkit.event.block.BlockFromToEvent(source, org.bukkit.craftbukkit.block.CraftBlock.notchToBlockFace(spread));
-@@ -214,6 +215,39 @@ public abstract class FlowingFluid extends Fluid {
+@@ -212,6 +213,39 @@ public abstract class FlowingFluid extends Fluid {
          }
      }
  
@@ -68,9 +68,9 @@ index a88e19741228f33f3bb5f3045e8ab3fbe8e51491..632748833e4f5b87465ffb5596c9cb40
      protected FluidState getNewLiquid(final ServerLevel level, final BlockPos pos, final BlockState state) {
          int highestNeighbor = 0;
          int neighbourSources = 0;
-@@ -342,35 +376,48 @@ public abstract class FlowingFluid extends Fluid {
- 
-     protected abstract void beforeDestroyingBlock(LevelAccessor level, BlockPos pos, BlockState state);
+@@ -339,35 +373,48 @@ public abstract class FlowingFluid extends Fluid {
+     protected void beforeDestroyingBlock(final LevelAccessor level, final BlockPos pos, final BlockState state) {
+     }
  
 +    // DivineMC start - Optimize Fluids
      protected int getSlopeDistance(
@@ -100,8 +100,8 @@ index a88e19741228f33f3bb5f3045e8ab3fbe8e51491..632748833e4f5b87465ffb5596c9cb40
                  if (testState == null) continue; // Paper - Prevent chunk loading from fluid flowing
 +
                  FluidState testFluidState = testState.getFluidState();
--                if (this.canPassThrough(level, this.getFlowing(), pos, state, direction, testPos, testState, testFluidState)) {
-+                if (this.canPassThrough(level, this.getFlowing(), currentPos, state, direction, testPos, testState, testFluidState)) {
+-                if (this.canPassThrough(level, pos, state, direction, testPos, testState, testFluidState)) {
++                if (this.canPassThrough(level, currentPos, state, direction, testPos, testState, testFluidState)) {
                      if (context.isHole(testPos)) {
 -                        return pass;
 +                        return currentDepth;
@@ -130,10 +130,10 @@ index a88e19741228f33f3bb5f3045e8ab3fbe8e51491..632748833e4f5b87465ffb5596c9cb40
          final BlockGetter level, final BlockPos topPos, final BlockState topState, final BlockPos bottomPos, final BlockState bottomState
      ) {
 diff --git a/net/minecraft/world/level/material/LavaFluid.java b/net/minecraft/world/level/material/LavaFluid.java
-index b36a80c9950e98f2018483174170f08daef11388..6f39358dd4a2fbdb3188bc04839909c52fb4d0e1 100644
+index 0b9100929ab8c986247ee64d1dd861d4f65e102f..049e1035846b98a260791675c9d6ed0dbfd906fc 100644
 --- a/net/minecraft/world/level/material/LavaFluid.java
 +++ b/net/minecraft/world/level/material/LavaFluid.java
-@@ -238,6 +238,7 @@ public abstract class LavaFluid extends FlowingFluid {
+@@ -217,6 +217,7 @@ public class LavaFluid extends FlowingFluid {
                      // CraftBukkit end
                  }
  

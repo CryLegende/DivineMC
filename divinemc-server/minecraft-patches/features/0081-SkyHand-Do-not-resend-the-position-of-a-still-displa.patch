@@ -6,10 +6,10 @@ Subject: [PATCH] SkyHand: Do not resend the position of a still display,
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 940f81b6096fa3d60e4d893de28bc92a61d2c2de..6281b2ee9114bdba013eade678fc66f9c5ceb19c 100644
+index 69fd85ab9970d104b89ff8e77f4bf34c812e0755..8efd9ca38cdb05a2d9028cc054f48140e0bb5fc7 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -208,6 +208,15 @@ public class ServerEntity {
+@@ -203,6 +203,15 @@ public class ServerEntity {
                      boolean positionChanged = (dx * dx + dy * dy + dz * dz) >= 7.62939453125E-6D;
                      // Paper end - reduce allocation of Vec3 here
                      boolean shouldSendPosition = positionChanged || this.tickCount % 60 == 0;
@@ -25,7 +25,7 @@ index 940f81b6096fa3d60e4d893de28bc92a61d2c2de..6281b2ee9114bdba013eade678fc66f9
                      // SkyHand start - Do not resend the position of a still vehicle
                      // Hard colliding entities (boats, minecarts, shulkers) are always sent in full precision, so a client
                      // that got the last packet already has their exact position: nothing to send while it stays the same.
-@@ -327,6 +336,38 @@ public class ServerEntity {
+@@ -325,6 +334,38 @@ public class ServerEntity {
          }
      }
  
@@ -41,7 +41,7 @@ index 940f81b6096fa3d60e4d893de28bc92a61d2c2de..6281b2ee9114bdba013eade678fc66f9
 +            return false;
 +        }
 +
-+        if (position instanceof PositionPath.Stepped(Vec3 _, List<net.minecraft.world.entity.PositionStep> steps)) {
++        if (position instanceof PositionPath.Stepped(Vec3 _, List<net.minecraft.world.entity.PositionStep> steps, boolean _)) {
 +            for (net.minecraft.world.entity.PositionStep step : steps) {
 +                if (!step.position().equals(currentPosition)) {
 +                    return false;

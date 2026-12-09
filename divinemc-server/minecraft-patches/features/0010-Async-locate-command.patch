@@ -5,16 +5,15 @@ Subject: [PATCH] Async locate command
 
 
 diff --git a/net/minecraft/server/commands/LocateCommand.java b/net/minecraft/server/commands/LocateCommand.java
-index d018ec1c7876ddc883223d548fbe6a513e14bcfe..c9633a4e09bebb9107351b7965b00831898d81b0 100644
+index b9803fbfd7869d31f847f8255d7a76961342764f..090ee2c4465633d5cb9c11e7d28eb9f5ef64f8b5 100644
 --- a/net/minecraft/server/commands/LocateCommand.java
 +++ b/net/minecraft/server/commands/LocateCommand.java
-@@ -93,33 +93,57 @@ public class LocateCommand {
+@@ -82,32 +82,50 @@ public class LocateCommand {
      }
  
-     private static int locateStructure(final CommandSourceStack source, final ResourceOrTagKeyArgument.Result<Structure> resourceOrTag) throws CommandSyntaxException {
+     private static int locateStructure(final CommandSourceStack source, final ResourceOrTagArgument.Result<Structure> resourceOrTag) throws CommandSyntaxException {
 -        Registry<Structure> registry = source.getLevel().registryAccess().lookupOrThrow(Registries.STRUCTURE);
--        HolderSet<Structure> target = (HolderSet<Structure>)getHolders(resourceOrTag, registry)
--            .orElseThrow(() -> ERROR_STRUCTURE_INVALID.create(resourceOrTag.asPrintable()));
+-        HolderSet<Structure> target = getHolders(resourceOrTag, registry);
 -        BlockPos sourcePos = BlockPos.containing(source.getPosition());
 -        ServerLevel serverLevel = source.getLevel();
 -        Stopwatch stopwatch = Stopwatch.createStarted(Util.TICKER);
@@ -30,14 +29,7 @@ index d018ec1c7876ddc883223d548fbe6a513e14bcfe..c9633a4e09bebb9107351b7965b00831
 +        // DivineMC start - Async structure locate
 +        io.papermc.paper.util.MCUtil.scheduleAsyncTask(() -> {
 +            Registry<Structure> registry = source.getLevel().registryAccess().lookupOrThrow(Registries.STRUCTURE);
-+            HolderSet<Structure> target;
-+            try {
-+                target = getHolders(resourceOrTag, registry)
-+                    .orElseThrow(() -> ERROR_STRUCTURE_INVALID.create(resourceOrTag.asPrintable()));
-+            } catch (CommandSyntaxException e) {
-+                source.sendFailure(Component.literal(e.getMessage()));
-+                return;
-+            }
++            HolderSet<Structure> target = getHolders(resourceOrTag, registry);
 +            BlockPos sourcePos = BlockPos.containing(source.getPosition());
 +            ServerLevel serverLevel = source.getLevel();
 +            Stopwatch stopwatch = Stopwatch.createStarted(Util.TICKER);
@@ -90,7 +82,7 @@ index d018ec1c7876ddc883223d548fbe6a513e14bcfe..c9633a4e09bebb9107351b7965b00831
      }
  
      private static int locatePoi(final CommandSourceStack source, final ResourceOrTagArgument.Result<PoiType> resourceOrTag) throws CommandSyntaxException {
-@@ -184,7 +208,7 @@ public class LocateCommand {
+@@ -158,7 +176,7 @@ public class LocateCommand {
                      .withHoverEvent(new HoverEvent.ShowText(Component.translatable("chat.coordinates.tooltip")))
              );
          source.sendSuccess(() -> Component.translatable(successMessageKey, foundName, coordinates, distance), false);
@@ -100,10 +92,10 @@ index d018ec1c7876ddc883223d548fbe6a513e14bcfe..c9633a4e09bebb9107351b7965b00831
      }
  
 diff --git a/net/minecraft/world/level/chunk/ChunkGenerator.java b/net/minecraft/world/level/chunk/ChunkGenerator.java
-index cc4800823c20e8ecbf0b4d74fd85a22bcb70c74c..37cd7372c52e5a7bd5c9104edead729287514e54 100644
+index 4b423b51d05d9b7e1c151d512c80a9632d59bc80..708b51f9758b1924f01e28596d17279381d4d008 100644
 --- a/net/minecraft/world/level/chunk/ChunkGenerator.java
 +++ b/net/minecraft/world/level/chunk/ChunkGenerator.java
-@@ -185,7 +185,12 @@ public abstract class ChunkGenerator {
+@@ -197,7 +197,12 @@ public abstract class ChunkGenerator {
          final List<org.bukkit.generator.structure.Structure> apiStructures = wantedStructures.stream().map(org.bukkit.craftbukkit.generator.structure.CraftStructure::minecraftHolderToBukkit).toList();
          if (!apiStructures.isEmpty()) {
              final io.papermc.paper.event.world.StructuresLocateEvent event = new io.papermc.paper.event.world.StructuresLocateEvent(bukkitWorld, origin, apiStructures, maxSearchRadius, createReference);

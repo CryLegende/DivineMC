@@ -7,10 +7,10 @@ Derived from Petal's multithreaded tracker; rewritten into a three-phase
 scan/apply/send model with join barriers.
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index c7f57a8a01532ca153f5f7b537cd708c7528e562..4acbf63ae4fdeed7c8789f8d62853fadae90c6f8 100644
+index 09e1b84431c905938c902fdeceada65a83b7e994..4e6b086181ae1b3e067ac07f21bf1d5a792d7539 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -251,9 +251,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -239,9 +239,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          }
  
          final ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
@@ -32,7 +32,7 @@ index c7f57a8a01532ca153f5f7b537cd708c7528e562..4acbf63ae4fdeed7c8789f8d62853fad
      }
  
      // Paper start - per player mob count backoff
-@@ -1117,6 +1127,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1077,6 +1087,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
      // Paper end - optimise entity tracker
  
      protected void tick() {
@@ -50,16 +50,16 @@ index c7f57a8a01532ca153f5f7b537cd708c7528e562..4acbf63ae4fdeed7c8789f8d62853fad
          // Paper start - optimise entity tracker
          if (true) {
              this.newTrackerTick();
-@@ -1263,7 +1284,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
-         private final Entity entity;
+@@ -1227,7 +1248,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private final int range;
          private SectionPos lastSectionPos;
+         private boolean sectionPosChanged;
 -        public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Paper - Perf: optimise map impl
 +        public final Set<ServerPlayerConnection> seenBy = org.bxteam.divinemc.util.collections.PlatformCollections.referenceSet(); // Paper - Perf: optimise map impl // DivineMC - Parallel entity tracker
  
          // Paper start - optimise entity tracker
          private long lastChunkUpdate = -1L;
-@@ -1290,8 +1311,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1254,8 +1275,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              this.lastTrackedChunk = chunk;
  
              final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
@@ -70,7 +70,7 @@ index c7f57a8a01532ca153f5f7b537cd708c7528e562..4acbf63ae4fdeed7c8789f8d62853fad
                  final ServerPlayer player = playersRaw[i];
                  this.updatePlayer(player);
              }
-@@ -1307,6 +1329,79 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1271,6 +1293,79 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              }
          }
  
@@ -150,7 +150,7 @@ index c7f57a8a01532ca153f5f7b537cd708c7528e562..4acbf63ae4fdeed7c8789f8d62853fad
          @Override
          public final void moonrise$removeNonTickThreadPlayers() {
              boolean foundToRemove = false;
-@@ -1408,52 +1503,67 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1372,51 +1467,66 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          public void updatePlayer(final ServerPlayer player) {
              org.spigotmc.AsyncCatcher.catchOp("player tracker update"); // Spigot
              if (player != this.entity) {
@@ -193,7 +193,6 @@ index c7f57a8a01532ca153f5f7b537cd708c7528e562..4acbf63ae4fdeed7c8789f8d62853fad
 -                        ChunkMap.this.level.debugSynchronizers().startTrackingEntity(player, this.entity);
 -                        }
 -                        // Paper end - entity tracking events
--                        this.serverEntity.onPlayerAdd(); // Paper - fix desync when a player is added to the tracker
 -                    }
 +                if (player == null) return; // DivineMC - Parallel entity tracker - raw nearby-player arrays may contain nulls
 +                // DivineMC start - Parallel entity tracker - visibility check extracted into wantsToSee for the parallel scan phase
@@ -252,7 +251,6 @@ index c7f57a8a01532ca153f5f7b537cd708c7528e562..4acbf63ae4fdeed7c8789f8d62853fad
 +            ChunkMap.this.level.debugSynchronizers().startTrackingEntity(player, this.entity);
              }
 +            // Paper end - entity tracking events
-+            this.serverEntity.onPlayerAdd(); // Paper - fix desync when a player is added to the tracker
 +            return true;
          }
 +        // DivineMC end - Parallel entity tracker - split updatePlayer into a read-only predicate and a mutating apply

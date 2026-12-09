@@ -5,7 +5,7 @@ Subject: [PATCH] Async Chunk Sending
 
 
 diff --git a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
-index 54004666673f7ff95c0ea9eac76c633962120889..8fa22d5532384fd2da41fd639cca5045bc934e49 100644
+index 65130a3e33901983cd70870a62ae8be081bce4a9..31dc229ed0d4c96f0fae4205e4c3d7ed63a4a745 100644
 --- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
 +++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
 @@ -64,7 +64,7 @@ public class ClientboundLevelChunkPacketData {
@@ -31,7 +31,7 @@ index 54004666673f7ff95c0ea9eac76c633962120889..8fa22d5532384fd2da41fd639cca5045
 +            .collect(Collectors.toMap(Entry::getKey, entryx -> (long[])((Heightmap)entryx.getValue()).getRawData().clone()));
 +        this.sectionSnapshot = sectionSnapshot;
 +        this.ready = false; // buffer is filled later by serializeFromSnapshot(), hold the packet in the connection queue until then
-+        this.blockEntitiesData = Lists.newArrayList();
++        this.blockEntitiesData = new ArrayList<>();
 +        int totalTileEntities = 0; // Paper - Handle oversized block entities in chunks
 +
 +        for (Entry<BlockPos, BlockEntity> entry : levelChunk.getBlockEntities().entrySet()) {
@@ -113,7 +113,7 @@ index 1b83d541378c98e3517904973e3ea4e33098a914..359be7cb98c59c6df25b8c38a3e6e294
      public PacketType<ClientboundLevelChunkWithLightPacket> type() {
          return GamePacketTypes.CLIENTBOUND_LEVEL_CHUNK_WITH_LIGHT;
 diff --git a/net/minecraft/server/network/PlayerChunkSender.java b/net/minecraft/server/network/PlayerChunkSender.java
-index 196c01fe5f200ed57e6f23e0939cac616305571a..e2978937ee55488e97363b1711510af97ab0ecc9 100644
+index ecb8dd1eee1d0f8fd205a7e04ae26f3fdae843b8..00b52cc21b68ef42b556c1bbbf9e2cb97af73978 100644
 --- a/net/minecraft/server/network/PlayerChunkSender.java
 +++ b/net/minecraft/server/network/PlayerChunkSender.java
 @@ -81,7 +81,22 @@ public class PlayerChunkSender {
@@ -141,7 +141,7 @@ index 196c01fe5f200ed57e6f23e0939cac616305571a..e2978937ee55488e97363b1711510af9
          // Paper start - PlayerChunkLoadEvent
          if (io.papermc.paper.event.packet.PlayerChunkLoadEvent.getHandlerList().getRegisteredListeners().length > 0) {
 diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
-index 12d0d6455619cefafcb1fbdc8cd2b1b7a1baea39..e733249edd98e254abffb82c3a33a3b4cc2811c7 100644
+index c3f2f882340f2d40067e0620d39ea1d2361f215d..9b680965c5927caeae1f3876c0da9345214bdaf8 100644
 --- a/net/minecraft/world/level/chunk/LevelChunkSection.java
 +++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
 @@ -10,7 +10,7 @@ import net.minecraft.world.level.material.FluidState;

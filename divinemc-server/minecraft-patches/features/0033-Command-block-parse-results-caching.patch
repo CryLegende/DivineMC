@@ -5,7 +5,7 @@ Subject: [PATCH] Command block parse results caching
 
 
 diff --git a/net/minecraft/world/level/BaseCommandBlock.java b/net/minecraft/world/level/BaseCommandBlock.java
-index fbe1cf1f02a27cbe0666fb83eb74c82df92785c9..2794bf338b46e34a4e52b30fc009a3fd81cbfebc 100644
+index d80d63f0283f2da468a6d328755e9b2064713bb7..46ab3bbfb635df8fb2bf15a307cbd38729f5ed48 100644
 --- a/net/minecraft/world/level/BaseCommandBlock.java
 +++ b/net/minecraft/world/level/BaseCommandBlock.java
 @@ -30,6 +30,10 @@ public abstract class BaseCommandBlock {
@@ -14,7 +14,7 @@ index fbe1cf1f02a27cbe0666fb83eb74c82df92785c9..2794bf338b46e34a4e52b30fc009a3fd
      private @Nullable Component customName;
 +    // DivineMC start - Caching command block parse results
 +    private String lastExecutedCommand;
-+    private com.mojang.brigadier.ParseResults<CommandSourceStack> parseResultsCache;
++    private net.minecraft.commands.ParseBox.Result parseResultsCache;
 +    // DivineMC end - Caching command block parse results
      // CraftBukkit start
      protected abstract org.bukkit.command.CommandSender getBukkitSender(CommandSourceStack wrapper);
@@ -46,9 +46,9 @@ index fbe1cf1f02a27cbe0666fb83eb74c82df92785c9..2794bf338b46e34a4e52b30fc009a3fd
 +                                String newCommand = joiner.join(args);
 +                                if (!newCommand.equals(lastExecutedCommand) || parseResultsCache == null) {
 +                                    //net.minecraft.server.MinecraftServer.LOGGER.info("Recompiling parse results cache for command block at ({}, {}, {})", this.getPosition().x, this.getPosition().y, this.getPosition().z); // TODO: check this
-+                                    this.cache(level.getServer().getCommands().getDispatcher(), commandSourceStack, newCommand);
++                                    this.cache(level.getServer().getCommands().parseBox(), commandSourceStack, newCommand);
 +                                }
-+                                level.getServer().getCommands().performCommand(parseResultsCache, newCommand);
++                                net.minecraft.commands.Commands.performCommand(commandSourceStack, parseResultsCache, newCommand);
 +                            }
 +                        }
 +                    } else {
@@ -71,8 +71,8 @@ index fbe1cf1f02a27cbe0666fb83eb74c82df92785c9..2794bf338b46e34a4e52b30fc009a3fd
      }
  
 +    // DivineMC start - Command block parse results caching
-+    private void cache(com.mojang.brigadier.CommandDispatcher<CommandSourceStack> dispatcher, CommandSourceStack commandSourceStack, String commandCache) {
-+        this.parseResultsCache = dispatcher.parse(commandCache, commandSourceStack);
++    private void cache(net.minecraft.commands.ParseBox parseBox, CommandSourceStack commandSourceStack, String commandCache) {
++        this.parseResultsCache = parseBox.parse(commandCache, net.minecraft.commands.ParseContext.of(commandSourceStack));
 +        this.lastExecutedCommand = commandCache;
 +    }
 +    // DivineMC end - Command block parse results caching

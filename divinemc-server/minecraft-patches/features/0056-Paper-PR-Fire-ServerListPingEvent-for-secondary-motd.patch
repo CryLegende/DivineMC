@@ -8,10 +8,10 @@ Original project: https://github.com/PaperMC/Paper
 Paper pull request: https://github.com/PaperMC/Paper/pull/8074
 
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index d373ae06067b16434a25488c1fdaaa3a4800de2c..6a9118f4a39f4c343cfda4e4a2b5122e861c5ebd 100644
+index 127df346885955a47726d0c84ded8eb59a4e2220..57aa349e237d063241d5efa451508d76022ffc55 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -219,10 +219,15 @@ public abstract class PlayerList {
+@@ -218,10 +218,15 @@ public abstract class PlayerList {
          component.withStyle(ChatFormatting.YELLOW);
          Component joinMessage = component; // Paper - Adventure
          playerConnection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());

@@ -8,10 +8,10 @@ Integration with Imanity Software's Raytrace AntiXray for better use of this plu
 Original project: https://github.com/Imanity-Software/raytrace-antixray-spigot-sdk
 
 diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
-index 96a023f80db0596629cbd0c1a5c6df273ac26d6b..28c69f61e476b138a38ae6eb9b5ae06b3bb818d7 100644
+index 04cb39751215261dc483edb02c097170df6a6389..f05b4c72c77dbb15e6d8c7181b60879fd673ecb3 100644
 --- a/net/minecraft/server/level/ServerPlayerGameMode.java
 +++ b/net/minecraft/server/level/ServerPlayerGameMode.java
-@@ -326,6 +326,12 @@ public class ServerPlayerGameMode {
+@@ -328,6 +328,12 @@ public class ServerPlayerGameMode {
                  this.abortDestroyBlock(pos, sequence);
              }
          }
@@ -25,10 +25,10 @@ index 96a023f80db0596629cbd0c1a5c6df273ac26d6b..28c69f61e476b138a38ae6eb9b5ae06b
      }
  
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 70aa16cb21a9d1123db75310adbf280198c3b625..01daa5e034f6b34ae466f6a2f9ee4b39c7c25be1 100644
+index aab65bffc2f2a1765b08fd5078328cd7e39502c1..fa166f38b51338ede2951aebcf9631512b11477a 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1143,6 +1143,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1126,6 +1126,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          }
          // CraftBukkit end - capture blockstates
          BlockState oldState = chunk.setBlockState(pos, blockState, updateFlags);

@@ -5,7 +5,7 @@ Subject: [PATCH] Paper PR: Add FillBottleEvents for player and dispenser
 
 
 diff --git a/net/minecraft/core/cauldron/CauldronInteractions.java b/net/minecraft/core/cauldron/CauldronInteractions.java
-index 80b4905bc7b9c67a0d4355e5de3b3cdb46fcb061..570f912ecb396159a8a762d4600615c04e5c783b 100644
+index 2c9bb9a738e33882ae2bd867239f5b8f7d2e734a..72d8fc008ef00380997688d87f51484afcd3eeaf 100644
 --- a/net/minecraft/core/cauldron/CauldronInteractions.java
 +++ b/net/minecraft/core/cauldron/CauldronInteractions.java
 @@ -56,7 +56,12 @@ public class CauldronInteractions {
@@ -22,49 +22,54 @@ index 80b4905bc7b9c67a0d4355e5de3b3cdb46fcb061..570f912ecb396159a8a762d4600615c0
                      player.awardStat(Stats.USE_CAULDRON);
                      player.awardStat(Stats.ITEM_USED.get(usedItem));
                      // level.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState()); // CraftBukkit
-diff --git a/net/minecraft/core/dispenser/DispenseItemBehavior.java b/net/minecraft/core/dispenser/DispenseItemBehavior.java
-index ca046e44445c68f430ac1936b1f6312386cd5569..c1257e0413c4ee5e924a5a8db7205514d411b4fb 100644
---- a/net/minecraft/core/dispenser/DispenseItemBehavior.java
-+++ b/net/minecraft/core/dispenser/DispenseItemBehavior.java
-@@ -473,10 +473,16 @@ public interface DispenseItemBehavior {
-                             return result;
-                         }
-                         // Paper end - Call BlockDispenseEvent
-+                        // DivineMC start - Paper PR: Add FillBottleEvents for player and dispenser
-+                        final io.papermc.paper.event.block.BlockFillBottleEvent bottleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockFillBottleEvent(level, source.pos(), dispensed, new ItemStack(Items.HONEY_BOTTLE));
-+                        if (bottleEvent.isCancelled()) {
-+                            return dispensed;
-+                        }
-+                        // DivineMC end - Paper PR: Add FillBottleEvents for player and dispenser
-                         ((BeehiveBlock)state.getBlock())
-                             .releaseBeesAndResetHoneyLevel(level, state, target, null, BeehiveBlockEntity.BeeReleaseStatus.BEE_RELEASED);
-                         this.setSuccess(true);
--                        return this.takeLiquid(source, dispensed, new ItemStack(Items.HONEY_BOTTLE));
-+                        return this.takeLiquid(source, dispensed, org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(bottleEvent.getResultItem())); // DivineMC - Paper PR: Add FillBottleEvents for player and dispenser
-                     } else if (level.getFluidState(target).is(FluidTags.WATER)) {
-                         // Paper start - Call BlockDispenseEvent
-                         ItemStack result = org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockDispenseEvent(source, target, dispensed, this);
-@@ -484,8 +490,14 @@ public interface DispenseItemBehavior {
-                             return result;
-                         }
-                         // Paper end - Call BlockDispenseEvent
-+                        // DivineMC start - Paper PR: Add FillBottleEvents for player and dispenser
-+                        final io.papermc.paper.event.block.BlockFillBottleEvent bottleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockFillBottleEvent(level, source.pos(), dispensed, PotionContents.createItemStack(Items.POTION, Potions.WATER));
-+                        if (bottleEvent.isCancelled()) {
-+                            return dispensed;
-+                        }
-+                        // DivineMC end - Paper PR: Add FillBottleEvents for player and dispenser
-                         this.setSuccess(true);
--                        return this.takeLiquid(source, dispensed, PotionContents.createItemStack(Items.POTION, Potions.WATER));
-+                        return this.takeLiquid(source, dispensed, org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(bottleEvent.getResultItem())); // DivineMC - Paper PR: Add FillBottleEvents for player and dispenser
-                     } else {
-                         return super.execute(source, dispensed);
-                     }
+diff --git a/net/minecraft/core/dispenser/FillBottleDispenseBehavior.java b/net/minecraft/core/dispenser/FillBottleDispenseBehavior.java
+index 2421eb5c2ffded802e75c964984d48c8d5ffe0dc..132161c9b6f7342351040e9b94fa03dbfc8fa4eb 100644
+--- a/net/minecraft/core/dispenser/FillBottleDispenseBehavior.java
++++ b/net/minecraft/core/dispenser/FillBottleDispenseBehavior.java
+@@ -47,20 +47,36 @@ public class FillBottleDispenseBehavior implements DispenseBehavior {
+             DispenseResult result = org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockDispenseEvent(source, target, dispensed, this);
+             if (result != null) return result;
+             // Paper end - Call BlockDispenseEvent
++            // DivineMC start - Paper PR: Add FillBottleEvents for player and dispenser
++            final io.papermc.paper.event.block.BlockFillBottleEvent bottleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockFillBottleEvent(level, source.pos(), dispensed, new ItemStack(Items.HONEY_BOTTLE));
++            if (bottleEvent.isCancelled()) {
++                return DispenseBehavior.DispenseResult.stoppingFailure();
++            }
++            // DivineMC end - Paper PR: Add FillBottleEvents for player and dispenser
+             ((BeehiveBlock)state.getBlock()).releaseBeesAndResetHoneyLevel(level, state, target, null, BeehiveBlockEntity.BeeReleaseStatus.BEE_RELEASED);
+-            return this.takeLiquid(source, dispensed, new ItemStack(Items.HONEY_BOTTLE));
++            return this.takeLiquid(source, dispensed, org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(bottleEvent.getResultItem())); // DivineMC - Paper PR: Add FillBottleEvents for player and dispenser
+         } else {
+             return level.getFluidState(target).is(FluidTags.WATER)
+                 // Paper start - Call BlockDispenseEvent
+                 ? java.util.Objects.requireNonNullElseGet(
+                     org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockDispenseEvent(source, target, dispensed, this),
+-                    () -> this.takeLiquid(source, dispensed, PotionContents.createItemStack(Items.POTION, Potions.WATER))
++                    () -> this.takeWater(source, dispensed) // DivineMC - Paper PR: Add FillBottleEvents for player and dispenser
+                 )
+                 // Paper end - Call BlockDispenseEvent
+                 : DispenseBehavior.DispenseResult.failure();
+         }
+     }
+ 
++    // DivineMC start - Paper PR: Add FillBottleEvents for player and dispenser
++    private DispenseBehavior.DispenseResult takeWater(final BlockSource source, final ItemStack dispensed) {
++        final io.papermc.paper.event.block.BlockFillBottleEvent bottleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockFillBottleEvent(source.level(), source.pos(), dispensed, PotionContents.createItemStack(Items.POTION, Potions.WATER));
++        if (bottleEvent.isCancelled()) {
++            return DispenseBehavior.DispenseResult.stoppingFailure();
++        }
++        return this.takeLiquid(source, dispensed, org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(bottleEvent.getResultItem()));
++    }
++    // DivineMC end - Paper PR: Add FillBottleEvents for player and dispenser
++
+     @Override
+     public MapCodec<FillBottleDispenseBehavior> codec() {
+         return MAP_CODEC;
 diff --git a/net/minecraft/world/item/BottleItem.java b/net/minecraft/world/item/BottleItem.java
-index 83c4c614ccc3a219d4e27d9e17d0fc61ec6e4dd9..b6b06bc2902a6d0febdfec92a65fc2a8bc69df8a 100644
+index 22277e39c962edbcab10c86887ba5357cfce9491..2a4b26c8d74da82d716ed38afe1e453e6cd20995 100644
 --- a/net/minecraft/world/item/BottleItem.java
 +++ b/net/minecraft/world/item/BottleItem.java
-@@ -33,6 +33,18 @@ public class BottleItem extends Item {
+@@ -34,6 +34,18 @@ public class BottleItem extends Item {
          );
          ItemStack itemStack = player.getItemInHand(hand);
          if (!clouds.isEmpty()) {
@@ -82,8 +87,8 @@ index 83c4c614ccc3a219d4e27d9e17d0fc61ec6e4dd9..b6b06bc2902a6d0febdfec92a65fc2a8
 +            // DivineMC end - Paper PR: Add FillBottleEvents for player and dispenser
              AreaEffectCloud cloud = clouds.get(0);
              cloud.setRadius(cloud.getRadius() - 0.5F);
-             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL_DRAGONBREATH, SoundSource.NEUTRAL, 1.0F, 1.0F);
-@@ -41,7 +53,7 @@ public class BottleItem extends Item {
+             level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL_DRAGONBREATH, SoundSource.NEUTRAL);
+@@ -42,7 +54,7 @@ public class BottleItem extends Item {
                  CriteriaTriggers.PLAYER_INTERACTED_WITH_ENTITY.trigger(serverPlayer, itemStack, cloud);
              }
  
@@ -92,7 +97,7 @@ index 83c4c614ccc3a219d4e27d9e17d0fc61ec6e4dd9..b6b06bc2902a6d0febdfec92a65fc2a8
          } else {
              BlockHitResult hitResult = getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY);
              if (hitResult.getType() == HitResult.Type.MISS) {
-@@ -55,10 +67,22 @@ public class BottleItem extends Item {
+@@ -56,10 +68,22 @@ public class BottleItem extends Item {
                  }
  
                  if (level.getFluidState(pos).is(FluidTags.WATER)) {
@@ -108,7 +113,7 @@ index 83c4c614ccc3a219d4e27d9e17d0fc61ec6e4dd9..b6b06bc2902a6d0febdfec92a65fc2a8
 +                            player.containerMenu.sendAllDataToRemote();
 +                        }
 +                        // DivineMC end - Paper PR: Add FillBottleEvents for player and dispenser
-                     level.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.NEUTRAL, 1.0F, 1.0F);
+                     playGlassBottleFillSound(level, player);
                      level.gameEvent(player, GameEvent.FLUID_PICKUP, pos);
                      return InteractionResult.SUCCESS
 -                        .heldItemTransformedTo(this.turnBottleIntoItem(itemStack, player, PotionContents.createItemStack(Items.POTION, Potions.WATER)));
@@ -117,7 +122,7 @@ index 83c4c614ccc3a219d4e27d9e17d0fc61ec6e4dd9..b6b06bc2902a6d0febdfec92a65fc2a8
              }
  
 diff --git a/net/minecraft/world/level/block/BeehiveBlock.java b/net/minecraft/world/level/block/BeehiveBlock.java
-index a6d6e4acc5b46f869aa17b743d558e708c185f7e..dfe21ac5dc81c609f61a540c06491995922179ad 100644
+index ced2f7116705145c71de94173f118b450ca03325..ee60ef33b0d88a213ea64b106e491563ffb38058 100644
 --- a/net/minecraft/world/level/block/BeehiveBlock.java
 +++ b/net/minecraft/world/level/block/BeehiveBlock.java
 @@ -175,12 +175,26 @@ public class BeehiveBlock extends BaseEntityBlock {
@@ -137,7 +142,7 @@ index a6d6e4acc5b46f869aa17b743d558e708c185f7e..dfe21ac5dc81c609f61a540c06491995
 +                }
 +                // DivineMC end - Paper PR: Add FillBottleEvents for player and dispenser
                  itemStack.shrink(1);
-                 level.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS, 1.0F, 1.0F);
+                 level.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS);
                  if (itemStack.isEmpty()) {
 -                    player.setItemInHand(hand, new ItemStack(Items.HONEY_BOTTLE));
 -                } else if (!player.getInventory().add(new ItemStack(Items.HONEY_BOTTLE))) {

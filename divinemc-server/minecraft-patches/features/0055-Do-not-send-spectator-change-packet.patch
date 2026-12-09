@@ -5,7 +5,7 @@ Subject: [PATCH] Do not send spectator change packet
 
 
 diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
-index 35145e2543400ad273db37e87b7387ff4a92b1bb..e6f2181ee097cd54d4599b542bfe21fe7a9c7446 100644
+index 12b35eaeb3865f0c019f3716b347abc6c762a8a5..4a36822c2983b4dfbffc496e18eeb8b1533235f0 100644
 --- a/net/minecraft/server/level/ServerPlayerGameMode.java
 +++ b/net/minecraft/server/level/ServerPlayerGameMode.java
 @@ -91,10 +91,7 @@ public class ServerPlayerGameMode {
@@ -20,7 +20,7 @@ index 35145e2543400ad273db37e87b7387ff4a92b1bb..e6f2181ee097cd54d4599b542bfe21fe
          this.level.updateSleepingPlayerList();
          if (gameModeForPlayer == GameType.CREATIVE) {
              this.player.resetCurrentImpulseContext();
-@@ -674,4 +671,17 @@ public class ServerPlayerGameMode {
+@@ -676,4 +673,17 @@ public class ServerPlayerGameMode {
          return false;
      }
      // Purpur end - Shift right click to use exp for mending
@@ -39,18 +39,18 @@ index 35145e2543400ad273db37e87b7387ff4a92b1bb..e6f2181ee097cd54d4599b542bfe21fe
 +    // DivineMC end - Do not send spectator change packet
  }
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 0e106111d79ac6dbbd08328b852a938033e6fc5c..6ed5ee569fe59d03d5b97893b2be1df4537dcc1e 100644
+index f1ae70e94230c4578a79f1adca3b2dd2258481c5..127df346885955a47726d0c84ded8eb59a4e2220 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -268,6 +268,7 @@ public abstract class PlayerList {
+@@ -267,6 +267,7 @@ public abstract class PlayerList {
  
          // CraftBukkit start - sendAll above replaced with this loop
          ClientboundPlayerInfoUpdatePacket packet = ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player)); // Paper - Add Listing API for Player
 +        ClientboundPlayerInfoUpdatePacket modifiedPacket = this.createSpectatorFilteredPacket(packet); // DivineMC - Do not send spectator change packet
  
-         final List<ServerPlayer> onlinePlayers = Lists.newArrayListWithExpectedSize(this.players.size() - 1); // Paper - Use single player info update packet on join
+         final List<ServerPlayer> onlinePlayers = com.google.common.collect.Lists.newArrayListWithExpectedSize(this.players.size() - 1); // Paper - Use single player info update packet on join
          for (int i = 0; i < this.players.size(); ++i) {
-@@ -277,7 +278,7 @@ public abstract class PlayerList {
+@@ -276,7 +277,7 @@ public abstract class PlayerList {
                  // Paper start - Add Listing API for Player
                  if (entityplayer1.getBukkitEntity().isListed(bukkitPlayer)) {
                      // Paper end - Add Listing API for Player
@@ -59,7 +59,7 @@ index 0e106111d79ac6dbbd08328b852a938033e6fc5c..6ed5ee569fe59d03d5b97893b2be1df4
                      // Paper start - Add Listing API for Player
                  } else {
                      entityplayer1.connection.send(ClientboundPlayerInfoUpdatePacket.createSinglePlayerInitializing(player, false));
-@@ -293,7 +294,10 @@ public abstract class PlayerList {
+@@ -292,7 +293,10 @@ public abstract class PlayerList {
          }
          // Paper start - Use single player info update packet on join
          if (!onlinePlayers.isEmpty()) {
@@ -71,7 +71,7 @@ index 0e106111d79ac6dbbd08328b852a938033e6fc5c..6ed5ee569fe59d03d5b97893b2be1df4
          }
          // Paper end - Use single player info update packet on join
          player.sentListPacket = true;
-@@ -1354,4 +1358,69 @@ public abstract class PlayerList {
+@@ -1363,4 +1367,69 @@ public abstract class PlayerList {
          }
          org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handleDataPackReload(); // DivineMC - Leaves Protocol Core
      }

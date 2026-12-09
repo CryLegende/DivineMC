@@ -5,19 +5,19 @@ Subject: [PATCH] Configuration
 
 
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index 22dac44f43d78e97f68fb98599f9f981e6f69033..d0037310ed9adb81c4700ad67afc4a6c8dff8813 100644
+index 542d143a87bf86d38771af44ff2497405a83243e..dabba39c7b95278e71c2bff4590a1112d18eedb0 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -230,6 +230,8 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -234,6 +234,8 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
              this.setLocalIp(properties.serverIp);
          }
  
 +        org.bxteam.divinemc.config.DivineConfig.init((java.io.File) options.valueOf("divinemc-settings")); // DivineMC - Configuration
 +
-         // Spigot start
-         this.setPlayerList(new DedicatedPlayerList(this, this.registries(), this.playerDataStorage));
-         org.spigotmc.SpigotConfig.init((java.io.File) this.options.valueOf("spigot-settings"));
-@@ -260,6 +262,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+         // Paper start - initialize global and world-defaults configuration; has to be before CraftServer
+         this.paperConfigurations.initializeGlobalConfiguration(this);
+         this.paperConfigurations.initializeWorldDefaultsConfiguration(this.registryAccess());
+@@ -262,6 +264,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
          }
          org.purpurmc.purpur.PurpurConfig.registerCommands();
          // Purpur end - Purpur config files
@@ -26,10 +26,10 @@ index 22dac44f43d78e97f68fb98599f9f981e6f69033..d0037310ed9adb81c4700ad67afc4a6c
   
          // DivineMC start - Pufferfish: SIMD Support
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index c245c05158f9f356ae888b1aa2fb45f84cdd7cfa..70aa16cb21a9d1123db75310adbf280198c3b625 100644
+index 9f5bcc50c7cad8e85f580a96989c92a76ec0dc4d..aab65bffc2f2a1765b08fd5078328cd7e39502c1 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -171,6 +171,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -168,6 +168,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      // Paper end - add paper world config
  
      public final org.purpurmc.purpur.PurpurWorldConfig purpurConfig; // Purpur - Purpur config files
@@ -37,9 +37,9 @@ index c245c05158f9f356ae888b1aa2fb45f84cdd7cfa..70aa16cb21a9d1123db75310adbf2801
      public static @Nullable BlockPos lastPhysicsProblem; // Spigot
      public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.HashMap<>(); // Paper - Optimize explosions
      public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos; // Paper - Faster redstone torch rapid clock removal; Move from Map in BlockRedstoneTorch to here
-@@ -896,6 +897,14 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
-         this.spigotConfig = new org.spigotmc.SpigotWorldConfig(bukkitName, worldKey); // Spigot
-         this.paperConfig = paperWorldConfigCreator.apply(this.spigotConfig); // Paper - create paper world config
+@@ -885,6 +886,14 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+         final org.bukkit.NamespacedKey worldKey = CraftNamespacedKey.fromMinecraft(dimension.identifier()); // Paper
+         this.paperConfig = paperWorldConfigCreator.get(); // Paper - create per world config
          this.purpurConfig = new org.purpurmc.purpur.PurpurWorldConfig(bukkitName, environment, worldKey); // Purpur - Purpur config files
 +        // DivineMC start - Configuration
 +        try {

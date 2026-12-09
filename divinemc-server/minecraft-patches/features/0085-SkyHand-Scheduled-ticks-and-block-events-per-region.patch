@@ -24,68 +24,8 @@ index 69241c8affe19fc38cda753a74ab6beb57a2f6e6..a43fd6a9ae9bc74b8121ab676122acfd
      }
  
      @Override
-diff --git a/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java b/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
-index 71a531436d078ae91dd454aff4abf1d74fd7d832..ff7beaafa610ce7bc9ab2c90fd20ee54fc097e28 100644
---- a/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
-+++ b/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
-@@ -11,23 +11,24 @@ import net.minecraft.world.level.block.LevelEvent;
- 
- public class DefaultDispenseItemBehavior implements DispenseItemBehavior {
-     private static final int DEFAULT_ACCURACY = 6;
--    private Direction direction; // Paper - cache facing direction
-+    // SkyHand - scheduled ticks per region - no facing cached on the instance: one behaviour serves every dispenser and
-+    // dropper of the server, several regions dispense at once (source.state() is the dispenser's state, fixed per call)
- 
-     @Override
-     public final ItemStack dispense(final BlockSource source, final ItemStack dispensed) {
--        this.direction = source.state().getValue(DispenserBlock.FACING); // Paper - cache facing direction
-+        final Direction direction = source.state().getValue(DispenserBlock.FACING); // Paper - cache facing direction // SkyHand
-         ItemStack result = this.execute(source, dispensed);
-         this.playSound(source);
--        this.playAnimation(source, this.direction); // Paper - cache facing direction
-+        this.playAnimation(source, direction); // Paper - cache facing direction // SkyHand
-         return result;
-     }
- 
-     protected ItemStack execute(final BlockSource source, final ItemStack dispensed) {
--        // Paper - cache facing direction
-+        final Direction direction = source.state().getValue(DispenserBlock.FACING); // SkyHand - scheduled ticks per region
-         Position position = DispenserBlock.getDispensePosition(source);
-         ItemStack itemStack = dispensed.split(1);
-         // CraftBukkit start
--        if (!DefaultDispenseItemBehavior.spawnItem(source.level(), itemStack, 6, this.direction, position, source)) {
-+        if (!DefaultDispenseItemBehavior.spawnItem(source.level(), itemStack, 6, direction, position, source)) {
-             dispensed.grow(1);
-         }
-         // CraftBukkit end
-diff --git a/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java b/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java
-index be66295d5dbbb8f1e80c9518f042824afe90ce29..81e8fff391aac0246178d024a2d7651f0202238d 100644
---- a/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java
-+++ b/net/minecraft/core/dispenser/OptionalDispenseItemBehavior.java
-@@ -3,15 +3,18 @@ package net.minecraft.core.dispenser;
- import net.minecraft.world.level.block.LevelEvent;
- 
- public abstract class OptionalDispenseItemBehavior extends DefaultDispenseItemBehavior {
--    private boolean success = true;
-+    // SkyHand start - scheduled ticks per region - one behaviour instance serves every dispenser of the server,
-+    // dispensers of several regions fire at once: each thread keeps its own result
-+    private final ThreadLocal<Boolean> success = ThreadLocal.withInitial(() -> Boolean.TRUE);
- 
-     public boolean isSuccess() {
--        return this.success;
-+        return this.success.get();
-     }
- 
-     public void setSuccess(final boolean success) {
--        this.success = success;
-+        this.success.set(success);
-     }
-+    // SkyHand end - scheduled ticks per region
- 
-     @Override
-     protected void playSound(final BlockSource source) {
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 223a78be988a347acda285f48c8a3f54a5efeab8..2a13b82a58b9ee68b7d378d89c7f2ccb9b79d441 100644
+index d4d35cc4a2f342c7a31b930d8a7a6cc269070a27..9d2f9b0dbfc97a6141e62eb28487bbb9716e33db 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -338,6 +338,25 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -114,34 +54,34 @@ index 223a78be988a347acda285f48c8a3f54a5efeab8..2a13b82a58b9ee68b7d378d89c7f2ccb
  
      @Override
      public final LevelChunk moonrise$getFullChunkIfLoaded(final int chunkX, final int chunkZ) {
-@@ -938,11 +957,26 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -937,11 +956,26 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          profiler.push("tickPending");
-         if (!this.isDebug() && runs) {
-             long tick = this.getGameTime();
+         if (runs) {
+             long gameTime = this.getGameTime();
 +            // SkyHand start - scheduled ticks and block events per region
 +            final int tickRegions = org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctScheduledTicksPerRegion
 +                && this.chunkSource instanceof org.bxteam.divinemc.async.rct.RegionizedChunkTicking rctTicks ? rctTicks.prepareTickRegions() : 0;
 +            if (tickRegions > 1) {
 +                final org.bxteam.divinemc.async.rct.RegionizedChunkTicking rct = (org.bxteam.divinemc.async.rct.RegionizedChunkTicking) this.chunkSource;
 +                profiler.push("blockTicks");
-+                this.blockTicks.tickRegions(tick, paperConfig().environment.maxBlockTicks, this::tickBlock, rct::tickRegionOf, tickRegions, rct::runRegions,
++                this.blockTicks.tickRegions(gameTime, paperConfig().environment.maxBlockTicks, this::tickBlock, rct::tickRegionOf, tickRegions, rct::runRegions,
 +                    block -> block instanceof net.minecraft.world.level.block.CommandBlock);
 +                profiler.popPush("fluidTicks");
-+                this.fluidTicks.tickRegions(tick, paperConfig().environment.maxFluidTicks, this::tickFluid, rct::tickRegionOf, tickRegions, rct::runRegions,
++                this.fluidTicks.tickRegions(gameTime, paperConfig().environment.maxFluidTicks, this::tickFluid, rct::tickRegionOf, tickRegions, rct::runRegions,
 +                    fluid -> false);
 +                profiler.pop();
 +            } else {
 +            // SkyHand end - scheduled ticks and block events per region
              profiler.push("blockTicks");
-             this.blockTicks.tick(tick, paperConfig().environment.maxBlockTicks, this::tickBlock); // Paper - configurable max block ticks
+             this.blockTicks.tick(gameTime, paperConfig().environment.maxBlockTicks, this::tickBlock); // Paper - configurable max block ticks
              profiler.popPush("fluidTicks");
-             this.fluidTicks.tick(tick, paperConfig().environment.maxFluidTicks, this::tickFluid); // Paper - configurable max fluid ticks
+             this.fluidTicks.tick(gameTime, paperConfig().environment.maxFluidTicks, this::tickFluid); // Paper - configurable max fluid ticks
              profiler.pop();
 +            } // SkyHand - scheduled ticks and block events per region
          }
  
          profiler.popPush("raid");
-@@ -2273,6 +2307,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -2269,6 +2303,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
  
      @Override
      public void blockEvent(final BlockPos pos, final Block block, final int b0, final int b1) {
@@ -156,7 +96,7 @@ index 223a78be988a347acda285f48c8a3f54a5efeab8..2a13b82a58b9ee68b7d378d89c7f2ccb
          // DivineMC start - Regionized Chunk Ticking - pistons and note blocks are triggered from region workers (pressure plates, tripwires)
          synchronized (this.blockEvents) {
              this.blockEvents.add(new BlockEventData(pos, block, b0, b1));
-@@ -2280,7 +2322,110 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -2276,7 +2318,110 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          // DivineMC end - Regionized Chunk Ticking - pistons and note blocks are triggered from region workers (pressure plates, tripwires)
      }
  
@@ -281,10 +221,10 @@ index 08438b48f15912cae0ae56d9d2ec2baf880efd27..f30caf55b7e14fc0bfef227b505d2f26
              return Optional.empty();
          }
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index e79bfb5a30eb9d00243d40889ff3b2906959928f..c86df3ed72c87a5adc98b736150b6e20358617df 100644
+index 1bbbed4bbb30e9cf8d146675db0b7e56bf8aafff..ee66aa5703a3b1088918b92972a9ac1278d30002 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -141,7 +141,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -138,7 +138,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      private final RegistryAccess registryAccess;
      private final DamageSources damageSources;
      private final PalettedContainerFactory palettedContainerFactory;
@@ -293,7 +233,7 @@ index e79bfb5a30eb9d00243d40889ff3b2906959928f..c86df3ed72c87a5adc98b736150b6e20
  
      // CraftBukkit start
      public final io.papermc.paper.antixray.ChunkPacketBlockController chunkPacketBlockController; // Paper - Anti-Xray
-@@ -176,6 +176,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -173,6 +173,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      public static @Nullable BlockPos lastPhysicsProblem; // Spigot
      public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.concurrent.ConcurrentHashMap<>(); // Paper - Optimize explosions // DivineMC - Regionized Chunk Ticking - explosions run on region workers
      public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos; // Paper - Faster redstone torch rapid clock removal; Move from Map in BlockRedstoneTorch to here
@@ -301,7 +241,7 @@ index e79bfb5a30eb9d00243d40889ff3b2906959928f..c86df3ed72c87a5adc98b736150b6e20
      public io.papermc.paper.redstone.RedstoneWireTurbo turbo; // DivineMC - Parallel world ticking (moved to world)
      // DivineMC start - Regionized Chunk Ticking - per-thread neighbor updates: one Eigencraft turbo per region worker
      private final java.util.concurrent.ConcurrentHashMap<Thread, io.papermc.paper.redstone.RedstoneWireTurbo> divinemc$regionTurbos = new java.util.concurrent.ConcurrentHashMap<>();
-@@ -2287,7 +2288,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -2280,7 +2281,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
  
      @Override
      public long nextSubTickCount() {
@@ -311,7 +251,7 @@ index e79bfb5a30eb9d00243d40889ff3b2906959928f..c86df3ed72c87a5adc98b736150b6e20
  
      @Override
 diff --git a/net/minecraft/world/level/block/RedstoneTorchBlock.java b/net/minecraft/world/level/block/RedstoneTorchBlock.java
-index e6680b9bfa001e6c00598256f13d4e74b64dc32c..c587c100cde2d05be954d98bfa07383d624d2567 100644
+index 0138343dcc654f53c25b6b26c4b24f1647af1244..f8818d80477ac647645d211951a02b301072c975 100644
 --- a/net/minecraft/world/level/block/RedstoneTorchBlock.java
 +++ b/net/minecraft/world/level/block/RedstoneTorchBlock.java
 @@ -62,6 +62,7 @@ public class RedstoneTorchBlock extends BaseTorchBlock {
@@ -346,10 +286,10 @@ index e6680b9bfa001e6c00598256f13d4e74b64dc32c..c587c100cde2d05be954d98bfa07383d
          java.util.ArrayDeque<RedstoneTorchBlock.Toggle> toggles = level.redstoneUpdateInfos;
          if (toggles == null) {
 diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/ticks/LevelTicks.java
-index 9accbd86b0e8ae035774ca3527ad9b04d9ad58fd..50c8a8d70ad58188f1e6b6d02fe354e94f40fffd 100644
+index 14cd5bc651cd215f721d3871458c64db0f3ec777..38cbb813659b2a31be2a5c7d6e0823ee806f8b35 100644
 --- a/net/minecraft/world/ticks/LevelTicks.java
 +++ b/net/minecraft/world/ticks/LevelTicks.java
-@@ -229,6 +229,12 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+@@ -230,6 +230,12 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
  
      @Override
      public boolean willTickThisTick(final BlockPos pos, final T type) {
@@ -362,7 +302,7 @@ index 9accbd86b0e8ae035774ca3527ad9b04d9ad58fd..50c8a8d70ad58188f1e6b6d02fe354e9
          this.calculateTickSetIfNeeded();
          return this.toRunThisTickSet.contains(ScheduledTick.probe(type, pos));
      }
-@@ -313,4 +319,119 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+@@ -314,4 +320,119 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
      private interface PosAndContainerConsumer<T> {
          void accept(long pos, LevelChunkTicks<T> container);
      }

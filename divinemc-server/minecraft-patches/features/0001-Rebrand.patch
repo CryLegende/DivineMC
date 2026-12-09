@@ -5,7 +5,7 @@ Subject: [PATCH] Rebrand
 
 
 diff --git a/net/minecraft/CrashReport.java b/net/minecraft/CrashReport.java
-index c06d8ab454622d4488b6fb2e925fb52769929c51..6a48eea222a96a817c70c535fa580bbb8e01f357 100644
+index 29d43b400ae9c986a1aff6ccd9df0c0287905ff3..8e0040fc033acfaae43b7e45c7981b3027667692 100644
 --- a/net/minecraft/CrashReport.java
 +++ b/net/minecraft/CrashReport.java
 @@ -30,7 +30,7 @@ public class CrashReport {
@@ -31,10 +31,10 @@ index 439e2663a297029efc77adef9e8d99a0d8c02f41..b2a42bf642d80df6fb02e2e2e72da585
  
      @Override
 diff --git a/net/minecraft/server/Main.java b/net/minecraft/server/Main.java
-index 7b1a8fbbb1d07f4b71f43c288da7d28edfbbe020..d4512910e751a3e198fd3cb2c56d40dcdb46996b 100644
+index e0df7033f2717c95464817a6274e4251d5bfbaef..b66752d5aa698a97346c4e8f345b02fed29fbf01 100644
 --- a/net/minecraft/server/Main.java
 +++ b/net/minecraft/server/Main.java
-@@ -67,36 +67,31 @@ public class Main {
+@@ -68,36 +68,31 @@ public class Main {
  
      @SuppressForbidden(reason = "System.out needed before bootstrap")
      public static void main(final OptionSet options) { // CraftBukkit - replaces main(String[] args)
@@ -92,16 +92,16 @@ index 7b1a8fbbb1d07f4b71f43c288da7d28edfbbe020..d4512910e751a3e198fd3cb2c56d40dc
              Path pidFilePath = (Path) options.valueOf("pidFile"); // CraftBukkit
              if (pidFilePath != null) {
                  writePidFile(pidFilePath);
-@@ -137,8 +132,6 @@ public class Main {
+@@ -139,8 +134,6 @@ public class Main {
              }
              // Paper end
              RegionFileVersion.configure(settings.getProperties().regionFileComression);
 -            Path eulaFile = Paths.get("eula.txt");
 -            Eula eula = new Eula(eulaFile);
-             // Paper start - load config files early for access below if needed
-             org.bukkit.configuration.file.YamlConfiguration bukkitConfiguration = io.papermc.paper.configuration.PaperConfigurations.loadLegacyConfigFile((File) options.valueOf("bukkit-settings"));
-             org.bukkit.configuration.file.YamlConfiguration spigotConfiguration = io.papermc.paper.configuration.PaperConfigurations.loadLegacyConfigFile((File) options.valueOf("spigot-settings"));
-@@ -157,19 +150,7 @@ public class Main {
+             if (options.has("initSettings")) { // CraftBukkit
+                 // CraftBukkit start - SPIGOT-5761: Create commands.yml if not present
+                 File commandFile = (File) options.valueOf("commands-settings");
+@@ -149,19 +142,7 @@ public class Main {
                  commandsConfiguration.setDefaults(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(Main.class.getClassLoader().getResourceAsStream("configurations/commands.yml"), java.nio.charset.StandardCharsets.UTF_8)));
                  commandsConfiguration.save(commandFile);
                  // CraftBukkit end
@@ -123,10 +123,10 @@ index 7b1a8fbbb1d07f4b71f43c288da7d28edfbbe020..d4512910e751a3e198fd3cb2c56d40dc
              }
  
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 033311e01f4d2e81413af431c4b3e965a1a56e08..fab76995e9f9e82fd0234e533b33648e4fee3fe5 100644
+index 4f4999a8b7299d8704cca6700758ecabb1b0dc03..96e69f9f88759c59ce5965759bce9ecf0b366b79 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1269,6 +1269,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1276,6 +1276,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      protected void runServer() {
          try {
@@ -135,7 +135,7 @@ index 033311e01f4d2e81413af431c4b3e965a1a56e08..fab76995e9f9e82fd0234e533b33648e
                  throw new IllegalStateException("Failed to initialize server");
              }
 diff --git a/net/minecraft/server/gui/MinecraftServerGui.java b/net/minecraft/server/gui/MinecraftServerGui.java
-index 960454a167ef52eb867da40af1fc5b3de4ea307c..e9b38ad8b9da0d8e502f157de00c917048125860 100644
+index 0af4c64e3cee238d4301220ca59274ea4fec1af8..30373d5d4df356095c87cc39ec8eade20642aaf5 100644
 --- a/net/minecraft/server/gui/MinecraftServerGui.java
 +++ b/net/minecraft/server/gui/MinecraftServerGui.java
 @@ -53,7 +53,7 @@ public class MinecraftServerGui extends JComponent {

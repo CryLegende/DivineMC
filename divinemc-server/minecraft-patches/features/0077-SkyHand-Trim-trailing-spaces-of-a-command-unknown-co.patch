@@ -6,30 +6,30 @@ Subject: [PATCH] SkyHand: Trim trailing spaces of a command, unknown command
 
 
 diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
-index f5e41658d480e6d85e63e07aa5d69f0993ec2b7d..b7747139a1961e599df8adaea6d1749c7f7b0cc0 100644
+index 14bfc5ac5031a69b44d7b452be98cda501ccb43c..9f94b9330ef92a1233688b455f30c3345a01c0b5 100644
 --- a/net/minecraft/commands/Commands.java
 +++ b/net/minecraft/commands/Commands.java
-@@ -463,7 +463,14 @@ public class Commands {
+@@ -429,7 +429,14 @@ public class Commands {
                      .append(net.kyori.adventure.text.Component.newline())
                      .append(io.papermc.paper.adventure.PaperAdventure.asAdventure(context));
              }
--            org.bukkit.event.command.UnknownCommandEvent event = new org.bukkit.event.command.UnknownCommandEvent(sender, commandString, org.spigotmc.SpigotConfig.unknownCommandMessage.isEmpty() ? null : builder.build());
+-            org.bukkit.event.command.UnknownCommandEvent event = new org.bukkit.event.command.UnknownCommandEvent(sender, command.commandString(), !io.papermc.paper.configuration.GlobalConfiguration.get().messages.sendCommandParseFailureMessage ? null : builder.build());
 +            // SkyHand start - Unknown command message from spigot.yml
-+            final net.kyori.adventure.text.Component unknownCommandMessage = org.spigotmc.SpigotConfig.unknownCommandMessage.isEmpty()
++            final net.kyori.adventure.text.Component unknownCommandMessage = !io.papermc.paper.configuration.GlobalConfiguration.get().messages.sendCommandParseFailureMessage
 +                ? null
 +                : org.bxteam.divinemc.config.DivineConfig.FixesCategory.unknownCommandSpigotMessage
-+                    ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(org.spigotmc.SpigotConfig.unknownCommandMessage)
++                    ? org.bxteam.divinemc.config.DivineConfig.FixesCategory.unknownCommandMessage
 +                    : builder.build();
-+            org.bukkit.event.command.UnknownCommandEvent event = new org.bukkit.event.command.UnknownCommandEvent(sender, commandString, unknownCommandMessage);
++            org.bukkit.event.command.UnknownCommandEvent event = new org.bukkit.event.command.UnknownCommandEvent(sender, command.commandString(), unknownCommandMessage);
 +            // SkyHand end - Unknown command message from spigot.yml
-             org.bukkit.Bukkit.getServer().getPluginManager().callEvent(event);
+             event.callEvent();
              if (event.message() != null) {
                  sender.sendFailure(io.papermc.paper.adventure.PaperAdventure.asVanilla(event.message()), false);
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 4adf0976f6637f05f41ec0972068dd3216ccd436..1a07d520d2968d347fbbaa56cfe9dafb6b92bd76 100644
+index 8b9785737a6fdd8ca963b25b5d16e6ccc4b3d270..f87d777db84a5cf22e4118fb1784e96df8d6c644 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -2534,6 +2534,11 @@ public class ServerGamePacketListenerImpl
+@@ -2551,6 +2551,11 @@ public class ServerGamePacketListenerImpl
  
      // CraftBukkit start
      private void performUnsignedChatCommand(String command) {
@@ -39,9 +39,9 @@ index 4adf0976f6637f05f41ec0972068dd3216ccd436..1a07d520d2968d347fbbaa56cfe9dafb
 +        }
 +        // SkyHand end - Trim trailing spaces of a command
          String prefixedCommand = "/" + command;
-         if (org.spigotmc.SpigotConfig.logCommands) { // Paper - Add missing SpigotConfig logCommands check
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().logging.commandExecution) { // Paper - Add missing SpigotConfig logCommands check
              LOGGER.info("{} issued server command: {}", this.player.getScoreboardName(), prefixedCommand);
-@@ -2576,7 +2581,10 @@ public class ServerGamePacketListenerImpl
+@@ -2593,7 +2598,10 @@ public class ServerGamePacketListenerImpl
  
      private void performSignedChatCommand(final ServerboundChatCommandSignedPacket packet, final LastSeenMessages lastSeenMessages) {
          // CraftBukkit start
@@ -50,6 +50,6 @@ index 4adf0976f6637f05f41ec0972068dd3216ccd436..1a07d520d2968d347fbbaa56cfe9dafb
 +        // The original packet.command() is still parsed below for the signatures; a trimmed command goes through the "command was changed" path
 +        String commandString = "/" + (org.bxteam.divinemc.config.DivineConfig.FixesCategory.trimCommandTrailingSpaces && !packet.command().isBlank() ? packet.command().stripTrailing() : packet.command());
 +        // SkyHand end - Trim trailing spaces of a command
-         if (org.spigotmc.SpigotConfig.logCommands) { // Paper - Add missing SpigotConfig logCommands check
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().logging.commandExecution) { // Paper - Add missing SpigotConfig logCommands check
              LOGGER.info("{} issued server command: {}", this.player.getScoreboardName(), commandString);
          } // Paper - Add missing SpigotConfig logCommands check

@@ -1,6 +1,6 @@
 --- a/net/minecraft/core/BlockPos.java
 +++ b/net/minecraft/core/BlockPos.java
-@@ -332,7 +_,22 @@
+@@ -333,7 +_,22 @@
          return manhattanOrdered(origin, reachX, reachY, reachZ, reachX + reachY + reachZ);
      }
  

@@ -13,10 +13,10 @@ Licensed under: MIT
 TODO: Drop NoiseBasedChunkGenerator, move to single patch
 
 diff --git a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
-index f0529d233b791e226cec469b2efebcffd02c6d58..747fbc1eb717c7151c41f549ffb91506a0c66739 100644
+index 206e9b454b504988e1457995a8753e4cbf3e1f75..453a21081f98da29a85347ca3616c2eb128bd127 100644
 --- a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
 +++ b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
-@@ -85,7 +85,10 @@ public final class NoiseBasedChunkGenerator extends ChunkGenerator {
+@@ -72,7 +72,10 @@ public final class NoiseBasedChunkGenerator extends ChunkGenerator {
              if (SharedConstants.DEBUG_DISABLE_FLUID_GENERATION) {
                  return emptyStatus;
              } else {

@@ -7,10 +7,10 @@ Original license: GPL v3
 Original project: https://github.com/pufferfish-gg/Pufferfish
 
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 617377c679a799e6190efea663a775b24a3501da..46bfb347ffb917008c30c60fed06c6c50e8d4b78 100644
+index 55c2d31b7fa427733cbd00e6f377cd5495e3275c..e52643df8cf20e592f5a137cd704c88158ea193b 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -441,6 +441,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -435,6 +435,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return this.getDeltaMovement().y() < 1.0E-5F && this.isInLiquid();
      }
  
@@ -23,7 +23,7 @@ index 617377c679a799e6190efea663a775b24a3501da..46bfb347ffb917008c30c60fed06c6c5
      @Override
      public void baseTick() {
          this.swingState.tick();
-@@ -461,7 +467,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -455,7 +461,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          profiler.push("livingEntityBaseTick");
          if (this.isAlive() && this.level() instanceof ServerLevel level) {
              boolean isPlayer = this instanceof Player;

@@ -18,10 +18,10 @@ resending a block) are always sent. Config key
 performance.optimizations.hidden-block-updates.enabled.
 
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 87daccfca8e46e9e719411b1ac4d9d886398dec7..4e71ca58af227014614b66d106ddc1e367ec9928 100644
+index d2ac5bb3d6cdcd9c585d80b695b61850e6df7e81..af79e606e17dd6c02c19ffd49e31fe5cdb081560 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -593,6 +593,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -590,6 +590,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
  
      private void broadcastChangedChunks(final ProfilerFiller profiler) {
          profiler.push("broadcast");
@@ -30,7 +30,7 @@ index 87daccfca8e46e9e719411b1ac4d9d886398dec7..4e71ca58af227014614b66d106ddc1e3
          // DivineMC start - Regionized Chunk Ticking
          synchronized (chunkHoldersToBroadcast) {
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 9b47fc8ce018749aa6f8b1316008f9d8f215bf0f..34ffec5c0c5aa6b0220f2494d6bd4919eca42c00 100644
+index 0fd2f20b4c6d91128c4c3cb1484e33eccb7de215..49737642890ebbb7d4044589b00e14c34002500f 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -212,6 +212,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -45,8 +45,8 @@ index 9b47fc8ce018749aa6f8b1316008f9d8f215bf0f..34ffec5c0c5aa6b0220f2494d6bd4919
      protected final Raids raids;
      private final ObjectLinkedOpenHashSet<BlockEventData> blockEvents = new ObjectLinkedOpenHashSet<>();
      private final List<BlockEventData> blockEventsToReschedule = new ArrayList<>(64);
-@@ -2011,7 +2016,9 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
-             Util.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
+@@ -2012,7 +2017,9 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             DevUtil.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
          }
  
 +        if (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.hiddenBlockUpdatesEnabled || !this.hideBlockUpdate(pos, old, current)) { // SkyHand - Skip block updates players cannot see
@@ -55,7 +55,7 @@ index 9b47fc8ce018749aa6f8b1316008f9d8f215bf0f..34ffec5c0c5aa6b0220f2494d6bd4919
          this.pathTypesByPosCache.invalidate(pos);
          if (this.paperConfig().misc.updatePathfindingOnBlockUpdate) { // Paper - option to disable pathfinding updates
          VoxelShape oldShape = old.getCollisionShape(this, pos);
-@@ -2041,6 +2048,83 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -2042,6 +2049,83 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          } // Paper - option to disable pathfinding updates
      }
  

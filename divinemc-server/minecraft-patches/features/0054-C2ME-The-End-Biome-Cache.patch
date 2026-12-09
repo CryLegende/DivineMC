@@ -10,7 +10,7 @@ As part of: C2ME (https://github.com/RelativityMC/C2ME-fabric)
 Licensed under: MIT (https://opensource.org/licenses/MIT)
 
 diff --git a/net/minecraft/world/level/biome/TheEndBiomeSource.java b/net/minecraft/world/level/biome/TheEndBiomeSource.java
-index 959f791d5007b39ddf2dfa3603e48d52b9e41594..83f9316c30c74459bf2445ba2864fb9d5d2674d1 100644
+index 64c685a3a507be4a8227f7e9d589e60b947cec9d..5d8d936aa19aaee23ae747fea7fb793e0530c811 100644
 --- a/net/minecraft/world/level/biome/TheEndBiomeSource.java
 +++ b/net/minecraft/world/level/biome/TheEndBiomeSource.java
 @@ -56,12 +56,41 @@ public class TheEndBiomeSource extends BiomeSource {
@@ -22,7 +22,7 @@ index 959f791d5007b39ddf2dfa3603e48d52b9e41594..83f9316c30c74459bf2445ba2864fb9d
 +    private final int cacheCapacity = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.endBiomeCacheCapacity;
 +
      @Override
-     public BiomeResolver createResolver(final Climate.Sampler sampler) {
+     public NoiseBiomeResolver createResolver(final Climate.Sampler sampler) {
          return (quartX, quartY, quartZ) -> this.getNoiseBiome(quartX, quartY, quartZ, sampler);
      }
  

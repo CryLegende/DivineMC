@@ -7,24 +7,24 @@ Original license: MIT
 Original project: https://github.com/fxmorin/carpet-fixes
 
 diff --git a/net/minecraft/world/level/biome/BiomeManager.java b/net/minecraft/world/level/biome/BiomeManager.java
-index 65ac39fd0e481b83cb9fad00b6482051dce20759..99b4cf3529c973c154277e07108fc6d2d0bead76 100644
+index dfaace833e789398b60da79b65a0790200e74b32..601360ecb89aa2709c630be9fe2d1b1e121f180a 100644
 --- a/net/minecraft/world/level/biome/BiomeManager.java
 +++ b/net/minecraft/world/level/biome/BiomeManager.java
-@@ -14,6 +14,10 @@ public class BiomeManager {
-     private static final int ZOOM_MASK = 3;
-     private final BiomeResolver noiseBiomeSource;
+@@ -9,6 +9,10 @@ public class BiomeManager implements BiomeResolver, NoiseBiomeResolver {
+     public static final int HALF_QUART = 2;
+     private final NoiseBiomeResolver noiseBiomeSource;
      private final long biomeZoomSeed;
 +    // DivineMC start - Carpet-Fixes: Optimized getBiome method
 +    private static final double maxOffset = 0.45D;
 +    private static final double PRUNE_EPSILON = 1.0E-9D;
 +    // DivineMC end - Carpet-Fixes: Optimized getBiome method
  
-     public BiomeManager(final BiomeResolver noiseBiomeSource, final long seed) {
+     public BiomeManager(final NoiseBiomeResolver noiseBiomeSource, final long seed) {
          this.noiseBiomeSource = noiseBiomeSource;
-@@ -32,40 +36,65 @@ public class BiomeManager {
-         return this.getBiome(pos.getX(), pos.getY(), pos.getZ());
+@@ -20,40 +24,65 @@ public class BiomeManager implements BiomeResolver, NoiseBiomeResolver {
      }
  
+     @Override
 -    public Holder<Biome> getBiome(final int x, final int y, final int z) {
 -        int absX = x - 2;
 -        int absY = y - 2;
@@ -117,4 +117,4 @@ index 65ac39fd0e481b83cb9fad00b6482051dce20759..99b4cf3529c973c154277e07108fc6d2
 +        // DivineMC end - Carpet-Fixes: Optimized getBiome method
      }
  
-     public Holder<Biome> getNoiseBiomeAtPosition(final double x, final double y, final double z) {
+     @Override

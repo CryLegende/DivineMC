@@ -30,25 +30,25 @@ index 4baf46256e90a87d684e57ff623076a8e9395f31..69241c8affe19fc38cda753a74ab6beb
      }
  
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
-index 91f8673a91e294678b75a8bdaae47b563bac19a9..03657b8af9cc7cfa831fd08860aee6d9a17a2e9f 100644
+index 19f39f6666d9921c860c84fbae6727d83d538926..f07ff4c41530be906099eca24fd7e174d96dfad3 100644
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
-@@ -121,7 +121,7 @@ public final class ActivationRange {
+@@ -120,7 +120,7 @@ public final class ActivationRange {
       *
       * @param world
       */
 -    public synchronized static void activateEntities(final Level world) { // DivineMC - Parallel world ticking
 +    public static void activateEntities(final Level world) { // DivineMC - Parallel world ticking - no global lock: the boxes are local to each call
-         final int miscActivationRange = world.spigotConfig.miscActivationRange;
-         final int raiderActivationRange = world.spigotConfig.raiderActivationRange;
-         final int animalActivationRange = world.spigotConfig.animalActivationRange;
-@@ -142,65 +142,117 @@ public final class ActivationRange {
+         final int miscActivationRange = world.paperConfig().entities.activationRange.misc;
+         final int raiderActivationRange = world.paperConfig().entities.activationRange.raiders;
+         final int animalActivationRange = world.paperConfig().entities.activationRange.animals;
+@@ -141,67 +141,119 @@ public final class ActivationRange {
          maxRange = Math.max(maxRange, villagerActivationRange);
-         maxRange = Math.min((world.spigotConfig.simulationDistance << 4) - 8, maxRange);
+         maxRange = Math.min((world.paperConfig().chunks.simulationDistance.or(world.getServer().getPlayerList().getSimulationDistance()) << 4) - 8, maxRange);
  
 -        for (final Player player : world.players()) {
 -            player.activatedTick = MinecraftServer.currentTick;
--            if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+-            if (world.paperConfig().entities.activationRange.ignoreSpectators && player.isSpectator()) {
 -                continue;
 +        // DivineMC start - Regionized Chunk Ticking - activation boxes local to the call, players scanned in parallel
 +        final int[] ranges = new int[ActivationType.values().length];
@@ -89,6 +89,12 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..03657b8af9cc7cfa831fd08860aee6d9
 +            return;
 +        }
  
+-            if (!player.level().purpurConfig.idleTimeoutTickNearbyEntities && player.isAfk()) continue; // Purpur - AFK API
++        for (final Player player : players) {
++            activateAround(world, player, ranges, finalMaxRange, tickMarkers, false);
++        }
++    }
+ 
 -            final int worldHeight = world.getHeight();
 -            ActivationRange.maxBB = player.getBoundingBox().inflate(maxRange, worldHeight, maxRange);
 -            ActivationType.MISC.boundingBox = player.getBoundingBox().inflate(miscActivationRange, worldHeight, miscActivationRange);
@@ -98,10 +104,11 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..03657b8af9cc7cfa831fd08860aee6d9
 -            ActivationType.WATER.boundingBox = player.getBoundingBox().inflate(waterActivationRange, worldHeight, waterActivationRange);
 -            ActivationType.FLYING_MONSTER.boundingBox = player.getBoundingBox().inflate(flyingActivationRange, worldHeight, flyingActivationRange);
 -            ActivationType.VILLAGER.boundingBox = player.getBoundingBox().inflate(villagerActivationRange, worldHeight, villagerActivationRange);
-+        for (final Player player : players) {
-+            activateAround(world, player, ranges, finalMaxRange, tickMarkers, false);
++    private static void activateAround(final Level world, final Player player, final int[] ranges, final int maxRange, final boolean tickMarkers, final boolean parallel) {
++        player.activatedTick = MinecraftServer.currentTick;
++        if (world.paperConfig().entities.activationRange.ignoreSpectators && player.isSpectator()) {
++            return;
 +        }
-+    }
  
 -            final List<Entity> entities = world.getEntities((Entity) null, ActivationRange.maxBB, e -> true);
 -            final boolean tickMarkers = world.paperConfig().entities.markers.tick;
@@ -109,11 +116,7 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..03657b8af9cc7cfa831fd08860aee6d9
 -                if (!tickMarkers && entity instanceof Marker) {
 -                    continue;
 -                }
-+    private static void activateAround(final Level world, final Player player, final int[] ranges, final int maxRange, final boolean tickMarkers, final boolean parallel) {
-+        player.activatedTick = MinecraftServer.currentTick;
-+        if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
-+            return;
-+        }
++        if (!player.level().purpurConfig.idleTimeoutTickNearbyEntities && player.isAfk()) return; // Purpur - AFK API
  
 -                ActivationRange.activateEntity(entity);
 +        final int worldHeight = world.getHeight();
@@ -194,7 +197,7 @@ index 91f8673a91e294678b75a8bdaae47b563bac19a9..03657b8af9cc7cfa831fd08860aee6d9
      /**
       * If an entity is not in range, do some more checks to see if we should
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..223a78be988a347acda285f48c8a3f54a5efeab8 100644
+index 49737642890ebbb7d4044589b00e14c34002500f..d4d35cc4a2f342c7a31b930d8a7a6cc269070a27 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -337,6 +337,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -205,7 +208,7 @@ index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..223a78be988a347acda285f48c8a3f54
  
      @Override
      public final LevelChunk moonrise$getFullChunkIfLoaded(final int chunkX, final int chunkZ) {
-@@ -982,7 +983,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -981,7 +982,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                  // Regions and their block ticks are computed during the chunk-source tick; entities are ticked
                  // here, after runBlockEvents, to preserve the vanilla phase order (block events -> entities)
                  rct.tickEntitiesParallel();
@@ -214,7 +217,7 @@ index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..223a78be988a347acda285f48c8a3f54
                      profiler.popPush("blockEntities");
                      this.tickBlockEntities();
                      profiler.pop();
-@@ -3280,8 +3281,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -3254,8 +3255,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      // Paper start - optimize redstone (Alternate Current)
      @Override
      public alternate.current.wire.WireHandler getWireHandler() {
@@ -233,7 +236,7 @@ index 34ffec5c0c5aa6b0220f2494d6bd4919eca42c00..223a78be988a347acda285f48c8a3f54
  
      public boolean isAllowedToEnterPortal(final Level toLevel) {
 diff --git a/net/minecraft/world/entity/ai/village/poi/PoiManager.java b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
-index 3b07e731e8d16c2b71cb55b85163029cf56fd02e..d806a502f0a481d8763bb3a5db67370b75e0aca5 100644
+index 4a43f9e4735dd4ba8414e003ef733eaaa646b43a..f7ff1016c08e10b418933dadf7eb1bbe0b33b1cc 100644
 --- a/net/minecraft/world/entity/ai/village/poi/PoiManager.java
 +++ b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
 @@ -60,11 +60,14 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
@@ -252,7 +255,7 @@ index 3b07e731e8d16c2b71cb55b85163029cf56fd02e..d806a502f0a481d8763bb3a5db67370b
      }
  
      @Override
-@@ -421,8 +424,10 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+@@ -420,8 +423,10 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
  
      public int sectionsToVillage(final SectionPos sectionPos) {
          // Paper start - rewrite chunk system
@@ -263,7 +266,7 @@ index 3b07e731e8d16c2b71cb55b85163029cf56fd02e..d806a502f0a481d8763bb3a5db67370b
          // Paper end - rewrite chunk system
      }
  
-@@ -434,7 +439,9 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+@@ -433,7 +438,9 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
  
      @Override
      public void tick(final BooleanSupplier haveTime) {
@@ -274,10 +277,10 @@ index 3b07e731e8d16c2b71cb55b85163029cf56fd02e..d806a502f0a481d8763bb3a5db67370b
  
      @Override
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 6463b5d85f38295e2f540c8d3049b1b4c132c661..e79bfb5a30eb9d00243d40889ff3b2906959928f 100644
+index 72152442d14ab07d40c96c5a9655aa95a34c6587..1bbbed4bbb30e9cf8d146675db0b7e56bf8aafff 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -177,6 +177,16 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -174,6 +174,16 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.concurrent.ConcurrentHashMap<>(); // Paper - Optimize explosions // DivineMC - Regionized Chunk Ticking - explosions run on region workers
      public java.util.ArrayDeque<net.minecraft.world.level.block.RedstoneTorchBlock.Toggle> redstoneUpdateInfos; // Paper - Faster redstone torch rapid clock removal; Move from Map in BlockRedstoneTorch to here
      public io.papermc.paper.redstone.RedstoneWireTurbo turbo; // DivineMC - Parallel world ticking (moved to world)
@@ -294,7 +297,7 @@ index 6463b5d85f38295e2f540c8d3049b1b4c132c661..e79bfb5a30eb9d00243d40889ff3b290
  
      // Purpur start - Add adjustable breeding cooldown to config
      private com.google.common.cache.Cache<BreedingCooldownPair, Object> playerBreedingCooldowns;
-@@ -1561,6 +1571,21 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1565,6 +1575,21 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          // DivineMC end - Regionized Chunk Ticking - region workers create block entities too (e.g. a tree growing with a bee nest), queue them for the level thread
      }
  
@@ -317,10 +320,10 @@ index 6463b5d85f38295e2f540c8d3049b1b4c132c661..e79bfb5a30eb9d00243d40889ff3b290
          this.tickingBlockEntities = true;
          // DivineMC start - Regionized Chunk Ticking - synchronization fix
 diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecraft/world/level/block/RedstoneWireBlock.java
-index c640a413c9be2353ad6773d69014951f003b0344..a5a35840368659f815ff82f72c35330b7924b038 100644
+index edd44393c59e0c4a22201f0db837f558ebfd5b3a..39f333b18005f901523e4d4d2d3c0816c8287502 100644
 --- a/net/minecraft/world/level/block/RedstoneWireBlock.java
 +++ b/net/minecraft/world/level/block/RedstoneWireBlock.java
-@@ -282,7 +282,10 @@ public class RedstoneWireBlock extends Block {
+@@ -279,7 +279,10 @@ public class RedstoneWireBlock extends Block {
                  source = pos.relative(orientation.getFront().getOpposite());
              }
              // DivineMC start - Parallel world ticking

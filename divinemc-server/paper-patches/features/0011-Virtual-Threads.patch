@@ -5,10 +5,10 @@ Subject: [PATCH] Virtual Threads
 
 
 diff --git a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-index 014f8488af19ba4c95365d6867784e76406c9165..e45c9af2515586dc5b27e426f67ba60214b6e746 100644
+index c0c1cc77446c79f9ab1d406786e802006ddcd389..8d4adf86eef89c91b36b78c14acb64763e8fec26 100644
 --- a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-@@ -315,9 +315,12 @@ public class GlobalConfiguration extends ConfigurationPart {
+@@ -553,9 +553,12 @@ public class GlobalConfiguration extends ConfigurationPart {
                      _chatExecutorMaxSize = _chatExecutorCoreSize;
                  }
  
@@ -23,7 +23,7 @@ index 014f8488af19ba4c95365d6867784e76406c9165..e45c9af2515586dc5b27e426f67ba602
 +                // DivineMC end - Virtual Threads
              }
          }
-         public int maxJoinsPerTick = 5;
+         @Comment("""
 diff --git a/src/main/java/io/papermc/paper/util/MCUtil.java b/src/main/java/io/papermc/paper/util/MCUtil.java
 index 2d41914a6a1f61b1c100b27bc0ea230332f8f243..85d3cfb798e99e6c344b0e12ddabc73901432b13 100644
 --- a/src/main/java/io/papermc/paper/util/MCUtil.java

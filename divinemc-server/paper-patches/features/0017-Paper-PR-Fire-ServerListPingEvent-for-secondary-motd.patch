@@ -8,7 +8,7 @@ Original project: https://github.com/PaperMC/Paper
 Paper pull request: https://github.com/PaperMC/Paper/pull/8074
 
 diff --git a/src/main/java/com/destroystokyo/paper/network/StandardPaperServerListPingEventImpl.java b/src/main/java/com/destroystokyo/paper/network/StandardPaperServerListPingEventImpl.java
-index 5e89bad7231d0ec389f6be085943cc027485bd7a..172e29bee517a594173bc57d7608ab806810da55 100644
+index 8f2714f9ec37a237459457be65aba8fe53ba2b39..0b1db6420804f921930a715dbaa72ec5b644830e 100644
 --- a/src/main/java/com/destroystokyo/paper/network/StandardPaperServerListPingEventImpl.java
 +++ b/src/main/java/com/destroystokyo/paper/network/StandardPaperServerListPingEventImpl.java
 @@ -64,13 +64,24 @@ public final class StandardPaperServerListPingEventImpl extends PaperServerListP
@@ -39,8 +39,8 @@ index 5e89bad7231d0ec389f6be085943cc027485bd7a..172e29bee517a594173bc57d7608ab80
  
          // Setup response
 @@ -98,8 +109,7 @@ public final class StandardPaperServerListPingEventImpl extends PaperServerListP
-         }
-         final ServerStatus ping = new ServerStatus(description, players, Optional.of(version), favicon, server.enforceSecureProfile());
+ 
+         final ServerStatus ping = new ServerStatus(description, players, Optional.of(version), favicon, server.enforceSecureProfile(), contact);
  
 -        // Send response
 -        connection.send(new ClientboundStatusResponsePacket(ping));

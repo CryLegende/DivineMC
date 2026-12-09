@@ -5,7 +5,7 @@ Subject: [PATCH] Configurable files locations and plugin loading
 
 
 diff --git a/src/main/java/com/destroystokyo/paper/console/PaperConsole.java b/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
-index f2ffd08c716af60434d073916e2c658d71b000fc..e7b2048e3dac723f79fcaac9ed4c58691865db98 100644
+index faee2935c4a80e0d92901d10755df356f0b9992a..96d64b4382367d3ab8042a42580246afbd4f6131 100644
 --- a/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
 +++ b/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
 @@ -28,7 +28,7 @@ public final class PaperConsole extends SimpleTerminalConsole {
@@ -34,10 +34,10 @@ index f2ffd08c716af60434d073916e2c658d71b000fc..e7b2048e3dac723f79fcaac9ed4c5869
      protected boolean isRunning() {
          return !this.server.isStopped() && this.server.isRunning();
 diff --git a/src/main/java/io/papermc/paper/plugin/PluginInitializerManager.java b/src/main/java/io/papermc/paper/plugin/PluginInitializerManager.java
-index 5741a60faba70da485053599c9370f0e27e868f4..d4dbd4eccc49192bdc4aa44aef8a1714b6399543 100644
+index 473c1e4188d838153a4853e58174bb61b5c9853b..98e9939b44773320f56ff9e5a657991f2590c8cd 100644
 --- a/src/main/java/io/papermc/paper/plugin/PluginInitializerManager.java
 +++ b/src/main/java/io/papermc/paper/plugin/PluginInitializerManager.java
-@@ -108,9 +108,19 @@ public class PluginInitializerManager {
+@@ -103,9 +103,19 @@ public class PluginInitializerManager {
          java.util.List<Path> files = ((java.util.List<File>) optionSet.valuesOf("add-plugin")).stream().map(File::toPath).toList();
          io.papermc.paper.plugin.util.EntrypointUtil.registerProvidersFromSource(io.papermc.paper.plugin.provider.source.PluginFlagProviderSource.INSTANCE, files);
  
@@ -60,10 +60,10 @@ index 5741a60faba70da485053599c9370f0e27e868f4..d4dbd4eccc49192bdc4aa44aef8a1714
          final Set<String> paperPluginNames = new TreeSet<>();
          final Set<String> legacyPluginNames = new TreeSet<>();
 diff --git a/src/main/java/org/bukkit/craftbukkit/Main.java b/src/main/java/org/bukkit/craftbukkit/Main.java
-index 97fc092aaf0e78e52945bd882f36d42d35be962f..693526a04c681773fd5cd5bd1880cd779628b714 100644
+index e94923407aecf44cc41239fdf625093655a9305e..db8667c153e16eff9e897cd2fdd964f721689c9e 100644
 --- a/src/main/java/org/bukkit/craftbukkit/Main.java
 +++ b/src/main/java/org/bukkit/craftbukkit/Main.java
-@@ -138,12 +138,6 @@ public class Main {
+@@ -139,12 +139,6 @@ public class Main {
                          .defaultsTo(new File[] {})
                          .describedAs("Jar file");
  
@@ -76,7 +76,7 @@ index 97fc092aaf0e78e52945bd882f36d42d35be962f..693526a04c681773fd5cd5bd1880cd77
                  // Purpur start - Purpur config files
                  this.acceptsAll(asList("purpur", "purpur-settings"), "File for purpur settings")
                      .withRequiredArg()
-@@ -160,6 +154,52 @@ public class Main {
+@@ -161,6 +155,52 @@ public class Main {
                      .describedAs("Yml file");
                  // DivineMC end - Configuration
  

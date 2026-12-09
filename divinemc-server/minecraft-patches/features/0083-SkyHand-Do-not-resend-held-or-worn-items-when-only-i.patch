@@ -6,10 +6,10 @@ Subject: [PATCH] SkyHand: Do not resend held or worn items when only invisible
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 7fdf228a77dce9925fc6de49c9d89c69a5158b06..2718ea4e4ff8eafac0a5c2b3e8cd91fb57528bc5 100644
+index aaf833c2af426f3a9940dabd030fa0121b0e84b8..ce57a67a2154bb3e313c2a88cd2a2b326b020dab 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -551,6 +551,28 @@ public class ServerEntity {
+@@ -617,6 +617,28 @@ public class ServerEntity {
          List<SynchedEntityData.DataValue<?>> packedValues = entityData.packDirty();
          if (packedValues != null) {
              this.trackedDataValues = entityData.getNonDefaultValues();
@@ -39,11 +39,11 @@ index 7fdf228a77dce9925fc6de49c9d89c69a5158b06..2718ea4e4ff8eafac0a5c2b3e8cd91fb
          }
  
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 137b67fd84632f0d63311657363ad5b02956d3b2..9a566c2b89adab1341ede66c3354b5d262ec6941 100644
+index 2da34fc14909bd271cd076aac89c77dc06ffe90a..6130c3e74a5a5b74157d17277200175448365ceb 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -3720,6 +3720,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
-                     equipmentChanges = Maps.newEnumMap(org.bukkit.inventory.EquipmentSlot.class); // Paper - EntityEquipmentChangedEvent
+@@ -3753,6 +3753,15 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+                     equipmentChanges = new EnumMap<>(org.bukkit.inventory.EquipmentSlot.class); // Paper - EntityEquipmentChangedEvent
                  }
  
 +                // SkyHand start - Hidden equipment changes
@@ -58,7 +58,7 @@ index 137b67fd84632f0d63311657363ad5b02956d3b2..9a566c2b89adab1341ede66c3354b5d2
                  changedItems.put(slot, current);
                  equipmentChanges.put(org.bukkit.craftbukkit.CraftEquipmentSlot.getSlot(slot), new EquipmentChangeImpl(oldItem, newItem)); // Paper - EntityEquipmentChangedEvent
                  AttributeMap attributes = this.getAttributes();
-@@ -3757,6 +3766,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3790,6 +3799,32 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
          return !ItemStack.matches(current, previous);
      }
  
@@ -92,10 +92,10 @@ index 137b67fd84632f0d63311657363ad5b02956d3b2..9a566c2b89adab1341ede66c3354b5d2
          ItemStack currentMainHand = changedItems.get(EquipmentSlot.MAINHAND);
          ItemStack currentOffHand = changedItems.get(EquipmentSlot.OFFHAND);
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 2e9e1d7cd3447c9e6395fc0f9aa0ce26f7660cfb..4e1eb1b6c4be3191c790c7c014f11a195e53e6fe 100644
+index 4f65fa8acb3d541fe7f0c11b435827a78468aec4..f37888968bfd29cc38a5f28dedb6bbf619e327c2 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -134,6 +134,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -139,6 +139,7 @@ public abstract class Player extends Avatar implements ContainerUser {
      public static final float DEFAULT_ENTITY_INTERACTION_RANGE = 3.0F;
      private static final EntityDataAccessor<Float> DATA_PLAYER_ABSORPTION_ID = SynchedEntityData.defineId(Player.class, EntityDataSerializers.FLOAT);
      private static final EntityDataAccessor<Integer> DATA_SCORE_ID = SynchedEntityData.defineId(Player.class, EntityDataSerializers.INT);

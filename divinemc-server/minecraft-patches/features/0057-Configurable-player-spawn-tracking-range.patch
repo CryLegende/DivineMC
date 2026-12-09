@@ -18,10 +18,10 @@ index 6d1fe8028739145b11fce98ad62b2f8044299548..9f086ded18d1fc8850877c6be113d880
      // note: vanilla does not subtract 0.5 but the result is (luckily!) the same
      public static final int NARROW_SPAWN_TRACK_RANGE = (int)Math.floor(((double)PLAYER_SPAWN_TRACK_RANGE / Math.sqrt(2.0)) - 0.5);
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index e31aca35244e196b3fec340f359a6c65b169dc67..7ed727cbb33e490257283400220ad6a2a3bc9918 100644
+index 2c02fbd55c67fee6e759666757b62efc459f66cc..12fff24ffc8d71d90e7d143d48e7f0adec81f84c 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -866,10 +866,10 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -854,10 +854,10 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          final ServerPlayer[] raw = players.getRawDataUnchecked();
          final int len = players.size();
  
@@ -35,7 +35,7 @@ index e31aca35244e196b3fec340f359a6c65b169dc67..7ed727cbb33e490257283400220ad6a2
                  if (ret == null) {
                      ret = new ArrayList<>(len - i);
                      ret.add(player);
-@@ -1331,6 +1331,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1295,6 +1295,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
              for (int i = 0; i < playersLength; ++i) { // DivineMC - Parallel entity tracker
                  final ServerPlayer player = playersRaw[i];

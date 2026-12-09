@@ -136,10 +136,10 @@ index fff7a796a61542213bdaa417d44e25cd05f7e774..08eaf67cd926a15c8c5ba90ab27e97c0
  
      public TrackedChunk getChunk(final ChunkPos pos) {
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791bf28152a9 100644
+index b0d2990cc2946fd175a2726b2dd8b8218be4be53..7dfc6a704da05a062c641065d0d3e25e1ddad7da 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-@@ -85,28 +85,40 @@ public final class ChunkHolderManager {
+@@ -86,28 +86,40 @@ public final class ChunkHolderManager {
      private final ChunkTaskScheduler taskScheduler;
      private long currentTick;
  
@@ -196,7 +196,7 @@ index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791b
  
      // mapping of counter id -> (mapping of pos->count)
      private final ConcurrentChainedLong2ReferenceHashTable<ConcurrentChainedLong2LongHashTable> ticketCounters = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.5f);
-@@ -230,26 +242,29 @@ public final class ChunkHolderManager {
+@@ -231,26 +243,29 @@ public final class ChunkHolderManager {
          this.taskScheduler.setShutdown(true);
      }
  
@@ -233,7 +233,7 @@ index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791b
  
              holder.lastAutoSave = currentTick;
              if (holder.save(false) != null) {
-@@ -263,10 +278,11 @@ public final class ChunkHolderManager {
+@@ -264,10 +279,11 @@ public final class ChunkHolderManager {
  
          for (final NewChunkHolder holder : reschedule) {
              if (holder.getChunkStatus().isOrAfter(FullChunkStatus.FULL)) {
@@ -246,7 +246,7 @@ index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791b
  
      public void saveAllChunks(final boolean flush, final boolean shutdown, final boolean logProgress,
                                final boolean emergency) {
-@@ -568,7 +584,7 @@ public final class ChunkHolderManager {
+@@ -569,7 +585,7 @@ public final class ChunkHolderManager {
              chunkZ >> sectionShift
          );
  
@@ -255,7 +255,7 @@ index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791b
              return new Long2IntOpenHashMap();
          }).addTo(chunkKey, 1);
      }
-@@ -1171,21 +1187,26 @@ public final class ChunkHolderManager {
+@@ -1172,21 +1188,26 @@ public final class ChunkHolderManager {
          if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.enableParallelWorldTicking && !TickThread.isTickThreadFor(world) || !TickThread.isTickThread()) { // DivineMC - Parallel world ticking
              // These will be handled on the next ServerChunkCache$MainThreadExecutor#pollTask, as it runs the distance manager update
              // which will invoke processTicketUpdates
@@ -286,7 +286,7 @@ index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791b
      }
  
      // note: never call while inside the chunk system, this will absolutely break everything
-@@ -1350,6 +1371,27 @@ public final class ChunkHolderManager {
+@@ -1351,6 +1372,27 @@ public final class ChunkHolderManager {
          }
      }
  
@@ -314,7 +314,7 @@ index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791b
      public enum TicketOperationType {
          ADD, REMOVE, ADD_IF_REMOVED, ADD_AND_REMOVE
      }
-@@ -1538,8 +1580,10 @@ public final class ChunkHolderManager {
+@@ -1539,8 +1581,10 @@ public final class ChunkHolderManager {
  
      // only call on tick thread
      private void processOffThreadFullUpdates() {
@@ -327,7 +327,7 @@ index 8c37dd08ae5b3e9f4d0d6d8f159dbe224caed20a..ffebf9b696969ea45298694dfe8d791b
  
          NewChunkHolder toUpdate;
          while ((toUpdate = offThreadPendingFullLoadUpdate.poll()) != null) {
-@@ -1551,7 +1595,7 @@ public final class ChunkHolderManager {
+@@ -1552,7 +1596,7 @@ public final class ChunkHolderManager {
      private boolean processPendingFullUpdate() {
          this.processOffThreadFullUpdates();
  
@@ -462,7 +462,7 @@ index 240416aba0ad4649e1db401aff2565f972f5ca11..549888c6c1335c7064cc1eb840dd3c6c
              return false;
          }
 diff --git a/net/minecraft/server/level/DistanceManager.java b/net/minecraft/server/level/DistanceManager.java
-index 63cc7970b9df5e84743084ca99650bc3d13b970e..14d0afdb35f889693423a00b22aa407403774cd7 100644
+index c62552e65aa212f53b4b7f81aa788cd195340455..d9c7c4199ac4fbd95c57a1840df20038104aa897 100644
 --- a/net/minecraft/server/level/DistanceManager.java
 +++ b/net/minecraft/server/level/DistanceManager.java
 @@ -126,15 +126,13 @@ public abstract class DistanceManager implements ca.spottedleaf.moonrise.patches
@@ -484,10 +484,10 @@ index 63cc7970b9df5e84743084ca99650bc3d13b970e..14d0afdb35f889693423a00b22aa4074
      }
  
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 2966b231ee807015900ce0d4cc528f9ec9586d9b..87daccfca8e46e9e719411b1ac4d9d886398dec7 100644
+index 33ebe40a0f806a8cacce66de548465beadc489e7..d2ac5bb3d6cdcd9c585d80b695b61850e6df7e81 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -467,8 +467,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -468,8 +468,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
  
      public boolean isPositionTicking(final long chunkKey) {
          // Paper start - rewrite chunk system
@@ -498,7 +498,7 @@ index 2966b231ee807015900ce0d4cc528f9ec9586d9b..87daccfca8e46e9e719411b1ac4d9d88
      }
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 69415beaa25e704989902748f90740deb7014096..cd3ca00cca9f8fd2d6c5b9d2686bc1de3408d939 100644
+index 4faefe47291746b285039f0b8eb97454ab8c44f5..6742b488176fb1ed1e761c028c14129660332f57 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -197,6 +197,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -509,7 +509,7 @@ index 69415beaa25e704989902748f90740deb7014096..cd3ca00cca9f8fd2d6c5b9d2686bc1de
      public final EntityTickList entityTickList = new EntityTickList(this); // DivineMC - Parallel world ticking
      private final ServerWaypointManager waypointManager;
      private EnvironmentAttributeSystem environmentAttributes;
-@@ -791,6 +792,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -793,6 +794,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          // Paper start - rewrite chunk system
          this.moonrise$setEntityLookup(new ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup((ServerLevel)(Object)this, ((ServerLevel)(Object)this).new EntityCallbacks()));
          this.chunkTaskScheduler = new ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler((ServerLevel)(Object)this);
@@ -517,7 +517,7 @@ index 69415beaa25e704989902748f90740deb7014096..cd3ca00cca9f8fd2d6c5b9d2686bc1de
          this.entityDataController = new ca.spottedleaf.moonrise.patches.chunk_system.io.datacontroller.EntityDataController(
              new ca.spottedleaf.moonrise.patches.chunk_system.io.datacontroller.EntityDataController.EntityRegionFileStorage(
                  new RegionStorageInfo(levelStorage.getLevelId(), dimension, "entities"),
-@@ -1039,8 +1041,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1040,8 +1042,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      @Override
      public boolean shouldTickBlocksAt(final long chunkPos) {
          // Paper start - rewrite chunk system
@@ -527,7 +527,7 @@ index 69415beaa25e704989902748f90740deb7014096..cd3ca00cca9f8fd2d6c5b9d2686bc1de
          // Paper end - rewrite chunk system
      }
  
-@@ -3088,16 +3089,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -3062,16 +3063,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
  
      public boolean isPositionTickingWithEntitiesLoaded(final long key) {
          // Paper start - rewrite chunk system

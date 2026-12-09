@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -773,6 +_,7 @@
+@@ -767,6 +_,7 @@
          super.remove(reason, eventCause); // CraftBukkit
          this.brain.clearMemories();
          this.getCombatTracker().recheckStatus();
@@ -8,7 +8,7 @@
      }
  
      @Override
-@@ -1437,7 +_,7 @@
+@@ -1455,7 +_,7 @@
                  player.setRealHealth(health);
              }
  
@@ -17,7 +17,7 @@
              return;
          }
          // CraftBukkit end
-@@ -3431,7 +_,13 @@
+@@ -3464,7 +_,13 @@
      }
  
      protected float getFlyingSpeed() {
@@ -32,7 +32,7 @@
      }
  
      public float getSpeed() {
-@@ -3963,6 +_,7 @@
+@@ -3982,6 +_,7 @@
      protected void updateFallFlying() {
          this.checkFallDistanceAccumulation();
          if (!this.level().isClientSide()) {

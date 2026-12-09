@@ -5,10 +5,10 @@ Subject: [PATCH] Catch update suppressors
 
 
 diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
-index 408cb996fc8ff77785da8919f19baff2cf4bd789..f398d48910dff89c41d1344ebf7b793c27dcb6aa 100644
+index b39ed51f68907a6ff0f547e4b833265a63773090..bb5b1d167af569b54372598f00faaeaaa9bdf6aa 100644
 --- a/net/minecraft/network/PacketProcessor.java
 +++ b/net/minecraft/network/PacketProcessor.java
-@@ -95,6 +95,10 @@ public class PacketProcessor implements AutoCloseable {
+@@ -99,6 +99,10 @@ public class PacketProcessor implements AutoCloseable {
              if (this.listener.shouldHandleMessage(this.packet)) {
                  try {
                      this.packet.handle(this.listener);
@@ -18,12 +18,12 @@ index 408cb996fc8ff77785da8919f19baff2cf4bd789..f398d48910dff89c41d1344ebf7b793c
 +                // DivineMC end - Catch update suppressors
                  } catch (Exception e) {
                      if (e instanceof ReportedException re && re.getCause() instanceof OutOfMemoryError) {
-                         throw PacketUtils.makeReportedException(e, this.packet, this.listener);
+                         throw PacketUtils.makeReportedException(e, (Packet<? extends T>)this.packet, this.listener);
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 3cb1fe84dd7f619646401f05605e49c38a9a71f5..63e3dc018eeafc574b950af1bfb779c6c530adbb 100644
+index 647155909c2f0c0d013c8228a2678e4b7f3cd227..ced25a9cd256efe1fab8601eea37ed9f2c99f9fc 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1810,6 +1810,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1818,6 +1818,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              serverLevel.tickTimes10s.add(this.tickCount, tickDuration);
              serverLevel.tickTimes60s.add(this.tickCount, tickDuration);
              // DivineMC end - MSPT Tracking for each world
@@ -58,10 +58,10 @@ index b47104b0cab980971bb97aa3c5a9b788c286bde9..2f7eb46cade87cc08d7a6c6b031355ab
  
      public @Nullable DyeColor getColor() {
 diff --git a/net/minecraft/world/level/redstone/NeighborUpdater.java b/net/minecraft/world/level/redstone/NeighborUpdater.java
-index 041ed95948ff6bb4cf3610ce4522a6ba105b6812..09abc94f3ebf4c49235aa739c9a18cfcb91890ef 100644
+index 1cfd1ad78d6c4d39de47d134d1c8c63748021404..265d687a043b23694861b17e1effd60ca05f2a50 100644
 --- a/net/minecraft/world/level/redstone/NeighborUpdater.java
 +++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
-@@ -84,9 +84,19 @@ public interface NeighborUpdater {
+@@ -85,9 +85,19 @@ public interface NeighborUpdater {
              state.handleNeighborChanged(level, pos, changedBlock, orientation, movedByPiston);
              // Spigot start
          } catch (StackOverflowError ex) {

@@ -5,22 +5,28 @@ Subject: [PATCH] Snowball and Egg knockback
 
 
 diff --git a/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java b/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java
-index 3e0822dab24e4d7f99338e240184311a9382d60f..305cd00f158772215d20a99e2cb03737be7ef093 100644
+index 554d5c068add66c746748de0d2c2cf949435186c..b48b77e32b1512aa0e208b21b6e8ccd71112ad3a 100644
 --- a/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java
 +++ b/net/minecraft/world/entity/projectile/throwableitemprojectile/Snowball.java
-@@ -57,6 +57,12 @@ public class Snowball extends ThrowableItemProjectile {
-         Entity entity = hitResult.getEntity();
-         int damage = entity.level().purpurConfig.snowballDamage >= 0 ? entity.level().purpurConfig.snowballDamage : entity instanceof Blaze ? 3 : 0; // Purpur - Add configurable snowball damage
-         entity.hurt(this.damageSources().thrown(this, this.getOwner()), damage);
-+        // DivineMC start - Make snowball can knockback player
+@@ -33,6 +33,18 @@ public class Snowball extends ThrowableBallProjectile {
+         return hitResult.getEntity().level().purpurConfig.snowballDamage >= 0 ? hitResult.getEntity().level().purpurConfig.snowballDamage : hitResult.getEntity() instanceof Blaze ? 3 : 0; // Purpur - Add configurable snowball damage
+     }
+ 
++    // DivineMC start - Make snowball can knockback player
++    @Override
++    protected void onHitEntity(final EntityHitResult hitResult) {
++        super.onHitEntity(hitResult);
++        net.minecraft.world.entity.Entity entity = hitResult.getEntity();
 +        if (this.level().divineConfig.snowballCanKnockback && entity instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
 +            entity.hurt(this.damageSources().thrown(this, this.getOwner()), 0.0000001F);
 +            serverPlayer.knockback(0.4000000059604645D, this.getX() - entity.getX(), this.getZ() - entity.getZ(), this.damageSources().thrown(this, this.getOwner()), 0.0F);
 +        }
 +        // DivineMC end - Make snowball can knockback player
-     }
- 
++    }
++
      // Purpur start - options to extinguish fire blocks with snowballs - borrowed and modified code from ThrownPotion#onHitBlock and ThrownPotion#dowseFire
+     @Override
+     protected void onHitBlock(net.minecraft.world.phys.BlockHitResult blockHitResult) {
 diff --git a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEgg.java b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEgg.java
 index 1d5449090d0649cb03cf87a0175aebedded20132..28c568ac5cdd6a562a062790cd056cb370eadbec 100644
 --- a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEgg.java

@@ -5,10 +5,10 @@ Subject: [PATCH] Clump experience orbs
 
 
 diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
-index 16f93e7a1a89a1581dbbe1235ced1863126dc007..f0ca37cee0a871a1326922e16691a68c494a2e40 100644
+index 2737102fd0963406756138b9fb4b0016afc37ebd..4ed9ac262d911d828da310f1bd6109b3de035db0 100644
 --- a/net/minecraft/world/entity/ExperienceOrb.java
 +++ b/net/minecraft/world/entity/ExperienceOrb.java
-@@ -46,6 +46,10 @@ public class ExperienceOrb extends Entity {
+@@ -51,6 +51,10 @@ public class ExperienceOrb extends Entity {
      public java.util.@Nullable UUID sourceEntityId;
      public java.util.@Nullable UUID triggerEntityId;
      public org.bukkit.entity.ExperienceOrb.SpawnReason spawnReason = org.bukkit.entity.ExperienceOrb.SpawnReason.UNKNOWN;
@@ -19,7 +19,7 @@ index 16f93e7a1a89a1581dbbe1235ced1863126dc007..f0ca37cee0a871a1326922e16691a68c
  
      private void loadPaperNBT(ValueInput input) {
          input.read("Paper.ExpData", net.minecraft.nbt.CompoundTag.CODEC).ifPresent(expData -> {
-@@ -271,6 +275,28 @@ public class ExperienceOrb extends Entity {
+@@ -283,6 +287,28 @@ public class ExperienceOrb extends Entity {
      }
  
      private static boolean tryMergeToExisting(final ServerLevel level, final Vec3 pos, final int value) {
@@ -48,12 +48,12 @@ index 16f93e7a1a89a1581dbbe1235ced1863126dc007..f0ca37cee0a871a1326922e16691a68c
          // Paper - TODO some other event for this kind of merge
          AABB box = AABB.ofSize(pos, 1.0, 1.0, 1.0);
          int id = level.getRandom().nextInt(io.papermc.paper.configuration.GlobalConfiguration.get().misc.xpOrbGroupsPerArea.or(ORB_GROUPS_PER_AREA)); // Paper - Configure how many orb groups per area
-@@ -286,11 +312,11 @@ public class ExperienceOrb extends Entity {
+@@ -298,11 +324,11 @@ public class ExperienceOrb extends Entity {
      }
  
      private boolean canMerge(final ExperienceOrb orb) {
 -        return orb != this && canMerge(orb, this.getId(), this.getValue());
-+        return org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.clumpOrbs ? orb.isAlive() && !this.is(orb) : orb != this && ExperienceOrb.canMerge(orb, this.getId(), this.getValue()); // DivineMC - Clump experience orbs
++        return org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.clumpOrbs ? orb.isAlive() && orb != this : orb != this && ExperienceOrb.canMerge(orb, this.getId(), this.getValue()); // DivineMC - Clump experience orbs
      }
  
      private static boolean canMerge(final ExperienceOrb orb, final int id, final int value) {
@@ -62,7 +62,7 @@ index 16f93e7a1a89a1581dbbe1235ced1863126dc007..f0ca37cee0a871a1326922e16691a68c
      }
  
      private void merge(final ExperienceOrb orb) {
-@@ -299,6 +325,18 @@ public class ExperienceOrb extends Entity {
+@@ -311,6 +337,18 @@ public class ExperienceOrb extends Entity {
              return;
          }
          // Paper end - call orb merge event
@@ -81,7 +81,7 @@ index 16f93e7a1a89a1581dbbe1235ced1863126dc007..f0ca37cee0a871a1326922e16691a68c
          this.count = this.count + orb.count;
          this.age = Math.min(this.age, orb.age);
          orb.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.MERGE); // CraftBukkit - add Bukkit remove cause
-@@ -340,6 +378,13 @@ public class ExperienceOrb extends Entity {
+@@ -352,6 +390,13 @@ public class ExperienceOrb extends Entity {
          output.putInt("Value", this.getValue()); // Paper - save as Integer
          output.putInt("Count", this.count);
          this.savePaperNBT(output); // Paper
@@ -95,7 +95,7 @@ index 16f93e7a1a89a1581dbbe1235ced1863126dc007..f0ca37cee0a871a1326922e16691a68c
      }
  
      @Override
-@@ -349,10 +394,52 @@ public class ExperienceOrb extends Entity {
+@@ -361,10 +406,52 @@ public class ExperienceOrb extends Entity {
          this.setValue(input.getIntOr("Value", 0)); // Paper - load as Integer
          this.count = input.read("Count", ExtraCodecs.POSITIVE_INT).orElse(1);
          this.loadPaperNBT(input); // Paper
@@ -148,7 +148,7 @@ index 16f93e7a1a89a1581dbbe1235ced1863126dc007..f0ca37cee0a871a1326922e16691a68c
          if (player instanceof ServerPlayer serverPlayer) {
              if (player.takeXpDelay == 0 && new com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent(serverPlayer.getBukkitEntity(), (org.bukkit.entity.ExperienceOrb) this.getBukkitEntity()).callEvent()) { // Paper - PlayerPickupExperienceEvent
                  player.takeXpDelay = org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerXpCooldownEvent(player, this.level().purpurConfig.playerExpPickupDelay, org.bukkit.event.player.PlayerExpCooldownChangeEvent.ChangeReason.PICKUP_ORB).getNewCooldown(); // CraftBukkit - entity.takeXpDelay = 2; // Purpur - Configurable player pickup exp delay
-@@ -370,9 +457,61 @@ public class ExperienceOrb extends Entity {
+@@ -382,9 +469,61 @@ public class ExperienceOrb extends Entity {
          }
      }
  

@@ -5,7 +5,7 @@ Subject: [PATCH] Optimize Raids
 
 
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index b3ead49a6525d14e76f721864a6c168ad834d2ef..1ff2e90b21a8d9fc196c70701f67e15297dcc42d 100644
+index 0d825bac992ad5d24b6800ce428be2f7b6617018..ac3ba9dfc3cf7aeae2079fcba75fe2580b759078 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -240,6 +240,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -16,7 +16,7 @@ index b3ead49a6525d14e76f721864a6c168ad834d2ef..1ff2e90b21a8d9fc196c70701f67e152
  
      @Override
      public @Nullable LevelChunk getChunkIfLoaded(int x, int z) {
-@@ -762,6 +763,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -764,6 +765,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          this.chunkDataController = new ca.spottedleaf.moonrise.patches.chunk_system.io.datacontroller.ChunkDataController((ServerLevel)(Object)this, this.chunkTaskScheduler);
          // Paper end - rewrite chunk system
          this.getCraftServer().addWorld(this.getWorld()); // CraftBukkit
@@ -25,7 +25,7 @@ index b3ead49a6525d14e76f721864a6c168ad834d2ef..1ff2e90b21a8d9fc196c70701f67e152
  
      // Paper start
 diff --git a/net/minecraft/world/entity/raid/Raid.java b/net/minecraft/world/entity/raid/Raid.java
-index 8c7ce5898fe6035bfc5342689605ae8c081cceb0..5598aac70ec98b296f86f07a9e08e52c490d2cf8 100644
+index ca2677cf3ddc4030086ac736b4dc7ef2dee68508..8603376478782b32b8e80b12768021743dc09f78 100644
 --- a/net/minecraft/world/entity/raid/Raid.java
 +++ b/net/minecraft/world/entity/raid/Raid.java
 @@ -132,6 +132,7 @@ public class Raid {
@@ -42,7 +42,7 @@ index 8c7ce5898fe6035bfc5342689605ae8c081cceb0..5598aac70ec98b296f86f07a9e08e52c
      public void tick(final ServerLevel level) {
 +        // DivineMC start - Optimize Raids
 +        if (this.isBarDirty) {
-+            this.raidEvent.setProgress(Mth.clamp(this.getHealthOfLivingRaiders() / this.totalHealth, 0.0F, 1.0F));
++            this.raidEvent.setProgress(Math.clamp(this.getHealthOfLivingRaiders() / this.totalHealth, 0.0F, 1.0F));
 +            this.isBarDirty = false;
 +        }
 +        // DivineMC end - Optimize Raids
@@ -53,13 +53,13 @@ index 8c7ce5898fe6035bfc5342689605ae8c081cceb0..5598aac70ec98b296f86f07a9e08e52c
      }
  
      public void updateBossbar() {
--        this.raidEvent.setProgress(Mth.clamp(this.getHealthOfLivingRaiders() / this.totalHealth, 0.0F, 1.0F));
+-        this.raidEvent.setProgress(Math.clamp(this.getHealthOfLivingRaiders() / this.totalHealth, 0.0F, 1.0F));
 +        this.isBarDirty = true; // DivineMC - Optimize Raids
      }
  
      public float getHealthOfLivingRaiders() {
 diff --git a/net/minecraft/world/entity/raid/Raider.java b/net/minecraft/world/entity/raid/Raider.java
-index 3c68ca6a9f2ccb8eb67f1dbb009222324dff7c8d..e8f38f8e7de1963409c7a1c0caa6b0324b066986 100644
+index 00ca76de9299a9deb9d3778472126cc02c1f610b..44e4749f6a7af80380a11beba2ddf6c7a031c436 100644
 --- a/net/minecraft/world/entity/raid/Raider.java
 +++ b/net/minecraft/world/entity/raid/Raider.java
 @@ -45,9 +45,25 @@ import org.jspecify.annotations.Nullable;

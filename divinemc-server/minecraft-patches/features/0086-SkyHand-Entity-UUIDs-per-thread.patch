@@ -5,7 +5,7 @@ Subject: [PATCH] SkyHand: Entity UUIDs per thread
 
 
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 88b5419fbeeb856a4a04ee7f97f11624381e5c2c..ac116a8dae4e50e9e2fa756ac9dce06aeb449924 100644
+index add3a8a28355e7f06af2b975c57d05df3edaa22d..c791b9f2ca3ee003659d189e4ff8cb55531ae276 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
 @@ -202,6 +202,11 @@ public abstract class Entity
@@ -20,7 +20,7 @@ index 88b5419fbeeb856a4a04ee7f97f11624381e5c2c..ac116a8dae4e50e9e2fa756ac9dce06a
      public org.bukkit.event.entity.CreatureSpawnEvent.@Nullable SpawnReason spawnReason; // Paper - Entity#getEntitySpawnReason
  
      private volatile org.bukkit.craftbukkit.entity.@Nullable CraftEntity bukkitEntity; // Paper - Folia schedulers - volatile
-@@ -589,7 +594,7 @@ public abstract class Entity
+@@ -584,7 +589,7 @@ public abstract class Entity
          this.maxAirTicks = level == null || this.getDefaultMaxAirSupply() != Entity.TOTAL_AIR_SUPPLY ? this.getDefaultMaxAirSupply() : this.level.purpurConfig.drowningAirTicks; // Purpur - Drowning Settings
          // Purpur start - Add toggle for RNG manipulation
          this.random = level == null || level.purpurConfig.entitySharedRandom ? SHARED_RANDOM : RandomSource.create();

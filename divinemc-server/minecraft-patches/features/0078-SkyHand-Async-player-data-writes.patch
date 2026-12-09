@@ -5,22 +5,22 @@ Subject: [PATCH] SkyHand: Async player data writes
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 0ce1ed228f942948f7ab9dd88ec8dc1de769d535..afd72efb88ed8c4dac83e16cf1abaa331ef79cb2 100644
+index 6343fad4113f85f2aec6b655375e6cf05f3b7fce..0468e142df12a4fcd854dc74e06df49d8c3c4dda 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1055,6 +1055,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1062,6 +1062,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              LOGGER.info("Saving players");
              this.playerList.saveAll();
-             this.playerList.removeAll(this.isRestarting); // Paper
+             this.playerList.removeAllForShutdown(this.isRestarting); // Paper
 +            org.bxteam.divinemc.util.PlayerDataWriter.flush(); // DivineMC - SkyHand: async player data writes
              this.getConnection().handleAllDisconnections(); // Paper
          }
  
 diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
-index f29bfcde99e7c8d8c58d365b01afda84834353ba..156db7bf20db5821c00646af38d0129c044e9705 100644
+index da84656e4896526229f0993ffc045e61a54d374b..b2a77baec96751f150f8bbcee18ec78b209affd2 100644
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -111,6 +111,7 @@ public class PlayerAdvancements {
+@@ -110,6 +110,7 @@ public class PlayerAdvancements {
      }
  
      private void load(final ServerAdvancementManager manager) {
@@ -28,9 +28,9 @@ index f29bfcde99e7c8d8c58d365b01afda84834353ba..156db7bf20db5821c00646af38d0129c
          if (Files.isRegularFile(this.playerSavePath)) {
              try (Reader reader = Files.newBufferedReader(this.playerSavePath, StandardCharsets.UTF_8)) {
                  JsonElement json = StrictJsonParser.parse(reader);
-@@ -130,16 +131,16 @@ public class PlayerAdvancements {
+@@ -129,16 +130,16 @@ public class PlayerAdvancements {
      public void save() {
-         if (org.spigotmc.SpigotConfig.disableAdvancementSaving) return; // Spigot
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().advancements.disableSaving) return; // Spigot
          JsonElement json = this.codec.encodeStart(JsonOps.INSTANCE, this.asData()).getOrThrow();
 +        // DivineMC start - SkyHand: async player data writes
 +        final Path path = this.playerSavePath;
@@ -53,7 +53,7 @@ index f29bfcde99e7c8d8c58d365b01afda84834353ba..156db7bf20db5821c00646af38d0129c
  
      private void applyFrom(final ServerAdvancementManager manager, final PlayerAdvancements.Data data) {
 diff --git a/net/minecraft/stats/ServerStatsCounter.java b/net/minecraft/stats/ServerStatsCounter.java
-index f383497aca63d0ddb0e8fe93602c8a47753f9dd3..a25f9a2522e5a45d2deebe2ec5422cce1d158f3b 100644
+index b4bd2e3bbbcafcfdd4a7f3633910a4192f7b07ff..e57c55f6262231d1ec6918f3287017befecfef8d 100644
 --- a/net/minecraft/stats/ServerStatsCounter.java
 +++ b/net/minecraft/stats/ServerStatsCounter.java
 @@ -65,6 +65,7 @@ public class ServerStatsCounter extends StatsCounter {
@@ -64,10 +64,10 @@ index f383497aca63d0ddb0e8fe93602c8a47753f9dd3..a25f9a2522e5a45d2deebe2ec5422cce
          if (Files.isRegularFile(file)) {
              try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                  JsonElement element = StrictJsonParser.parse(reader);
-@@ -90,15 +91,17 @@ public class ServerStatsCounter extends StatsCounter {
+@@ -89,15 +90,17 @@ public class ServerStatsCounter extends StatsCounter {
  
      public void save() {
-         if (org.spigotmc.SpigotConfig.disableStatSaving) return; // Spigot
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().stats.disableSaving) return; // Spigot
 -        try {
 -            FileUtil.createDirectoriesSafe(this.file.getParent());
 +        // DivineMC start - SkyHand: async player data writes
@@ -90,7 +90,7 @@ index f383497aca63d0ddb0e8fe93602c8a47753f9dd3..a25f9a2522e5a45d2deebe2ec5422cce
  
      @Override
 diff --git a/net/minecraft/world/level/storage/PlayerDataStorage.java b/net/minecraft/world/level/storage/PlayerDataStorage.java
-index 142a34eb046c87f16b73023c83218d8752922fbe..28bc5c4b367000d9c1ff23c8aa26d4c992e90c41 100644
+index 90a4ec046c527453006479017f2ae3f5802111b2..97f4be95916f7b1e6c588a70de68eb83f9a34606 100644
 --- a/net/minecraft/world/level/storage/PlayerDataStorage.java
 +++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
 @@ -36,12 +36,17 @@ public class PlayerDataStorage {

@@ -22,7 +22,7 @@ Example config in paper-world-defaults.yml:
 ```
 
 diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
-index 3da6333683790ce17d9de34955dbf3f9e23a18ad..68dac7de497d8f396cf8e92c03c30274256fba46 100644
+index fc1bb4fa34de3d58f4a400d936a1c00be7fbde40..9ed6b26e50ac07ddc9648fa741699841107d1038 100644
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
 @@ -164,31 +164,54 @@ public final class NaturalSpawner {
@@ -171,7 +171,7 @@ index 3da6333683790ce17d9de34955dbf3f9e23a18ad..68dac7de497d8f396cf8e92c03c30274
  
      private static boolean isRightDistanceToPlayerAndSpawnPoint(
 diff --git a/net/minecraft/world/level/chunk/ChunkAccess.java b/net/minecraft/world/level/chunk/ChunkAccess.java
-index 39ea7198f3bbe4525e686504887e0074de80854d..47ac578482e2c6bb0aa4728dc03f499144a6eae2 100644
+index 0277e9ed132fd4b2b83e9154366ddd61416ba8a9..06c7616616c992d093c9a09598a47f17f6ef55f6 100644
 --- a/net/minecraft/world/level/chunk/ChunkAccess.java
 +++ b/net/minecraft/world/level/chunk/ChunkAccess.java
 @@ -81,6 +81,7 @@ public abstract class ChunkAccess implements LightChunk, StructureAccess, BiomeR
@@ -183,10 +183,10 @@ index 39ea7198f3bbe4525e686504887e0074de80854d..47ac578482e2c6bb0aa4728dc03f4991
      // Paper start - rewrite chunk system
      private volatile ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] blockNibbles;
 diff --git a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
-index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8edfae51f 100644
+index a6a128007cca7776645508dff1fbf44608fd0885..f4a6a14e18ead6f61f6b788d00168dd4d189c582 100644
 --- a/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
 +++ b/net/minecraft/world/level/chunk/storage/SerializableChunkData.java
-@@ -92,6 +92,7 @@ public record SerializableChunkData(
+@@ -108,6 +108,7 @@ public record SerializableChunkData(
      List<CompoundTag> blockEntities,
      CompoundTag structureData
      , net.minecraft.nbt.@Nullable Tag persistentDataContainer // CraftBukkit - persistentDataContainer
@@ -194,7 +194,7 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
  ) {
      private static final Codec<List<SavedTick<Block>>> BLOCK_TICKS_CODEC = SavedTick.codec(BuiltInRegistries.BLOCK.byNameCodec()).listOf();
      private static final Codec<List<SavedTick<Fluid>>> FLUID_TICKS_CODEC = SavedTick.codec(BuiltInRegistries.FLUID.byNameCodec()).listOf();
-@@ -174,6 +175,19 @@ public record SerializableChunkData(
+@@ -193,6 +194,19 @@ public record SerializableChunkData(
              }
          }
  
@@ -214,7 +214,7 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
          List<CompoundTag> entities = chunkData.getList("entities").stream().flatMap(ListTag::compoundStream).toList();
          List<CompoundTag> blockEntities = chunkData.getList("block_entities").stream().flatMap(ListTag::compoundStream).toList();
          CompoundTag structureData = chunkData.getCompoundOrEmpty("structures");
-@@ -245,6 +259,7 @@ public record SerializableChunkData(
+@@ -275,6 +289,7 @@ public record SerializableChunkData(
              blockEntities,
              structureData
              , chunkData.get("ChunkBukkitValues") // CraftBukkit - ChunkBukkitValues
@@ -222,7 +222,7 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
          );
      }
  
-@@ -399,6 +414,15 @@ public record SerializableChunkData(
+@@ -431,6 +446,15 @@ public record SerializableChunkData(
              }
          }
  
@@ -236,9 +236,9 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
 +        // Paper end - throttle failed spawn attempts
 +
          if (chunkType == ChunkType.LEVELCHUNK) {
-             return this.loadStarlightLightData(level, new ImposterProtoChunk((LevelChunk)chunk, false)); // Paper - starlight
+             return this.loadStarlightLightData(level, new ImposterProtoChunk((LevelChunk)chunk)); // Paper - starlight
          }
-@@ -501,6 +525,7 @@ public record SerializableChunkData(
+@@ -534,6 +558,7 @@ public record SerializableChunkData(
              persistentDataContainer = chunk.persistentDataContainer.toTagCompound();
          }
          // CraftBukkit end
@@ -246,7 +246,7 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
          return new SerializableChunkData(
              level.palettedContainerFactory(),
              pos,
-@@ -520,6 +545,7 @@ public record SerializableChunkData(
+@@ -554,6 +579,7 @@ public record SerializableChunkData(
              blockEntities,
              structureData
              , persistentDataContainer // CraftBukkit - persistentDataContainer
@@ -254,7 +254,7 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
          );
      }
  
-@@ -601,6 +627,21 @@ public record SerializableChunkData(
+@@ -643,6 +669,21 @@ public record SerializableChunkData(
              tag.put("ChunkBukkitValues", this.persistentDataContainer);
          }
          // CraftBukkit end
@@ -276,11 +276,10 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
          // Paper start - starlight
          if (this.lightCorrect && !this.chunkStatus.isBefore(net.minecraft.world.level.chunk.status.ChunkStatus.LIGHT)) {
              // clobber vanilla value to force vanilla to relight
-@@ -812,4 +853,47 @@ public record SerializableChunkData(
-         }
+@@ -891,6 +932,51 @@ public record SerializableChunkData(
          // Paper end - starlight - convert from record
      }
-+
+ 
 +    // Paper start - throttle failed spawn attempts - for plugin compatibility
 +    public SerializableChunkData(
 +        PalettedContainerFactory containerFactory,
@@ -290,13 +289,14 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
 +        long inhabitedTime,
 +        ChunkStatus chunkStatus,
 +        BlendingData.@Nullable Packed blendingData,
-+        @Nullable BelowZeroRetrogen belowZeroRetrogen,
++        @Nullable RetroGen retroGen,
 +        UpgradeData upgradeData,
 +        Map<Heightmap.Types, long[]> heightmaps,
 +        ChunkAccess.PackedTicks packedTicks,
 +        @Nullable ShortList[] postProcessingSections,
 +        boolean lightCorrect,
 +        List<SerializableChunkData.SectionData> sectionData,
++        @Nullable NoiseBiomeChunk noiseBiomeChunk,
 +        List<CompoundTag> entities,
 +        List<CompoundTag> blockEntities,
 +        CompoundTag structureData
@@ -309,13 +309,14 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
 +            inhabitedTime,
 +            chunkStatus,
 +            blendingData,
-+            belowZeroRetrogen,
++            retroGen,
 +            upgradeData,
 +            heightmaps,
 +            packedTicks,
 +            postProcessingSections,
 +            lightCorrect,
 +            sectionData,
++            noiseBiomeChunk,
 +            entities,
 +            blockEntities,
 +            structureData,
@@ -323,4 +324,7 @@ index 84a92dc868e61969460dddb156af332e6384bcd1..88dd843b642c66a7ab67fba9f43320f8
 +            null);
 +    }
 +    // Paper end - throttle failed spawn attempts
- }
++
+     public record StructureData(HolderGetter.Provider registryAccess, CompoundTag structuresTag) {
+         public @Nullable Object2IntMap<Structure> parseStructureStartsWithReferenceCount() {
+             Optional<CompoundTag> maybeStartsTag = this.structuresTag.getCompound("starts");

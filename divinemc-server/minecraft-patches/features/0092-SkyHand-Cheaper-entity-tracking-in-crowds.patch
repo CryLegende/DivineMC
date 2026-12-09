@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Cheaper entity tracking in crowds
 
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 2a66ce2ac54759562fb1dbef92d81ad985fcc13b..beb2411bc84bf59a92532393554652ecb4465400 100644
+index 2c226735fc480195e29989b736a13ef035f66c2c..174c29bdcea32f6773583e7dd6d11a7942c6a56c 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1107,6 +1107,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1067,6 +1067,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
      private static final Entity[] EMPTY_ENTITY_ARRAY = new Entity[0];
      private ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_ENTITY_ARRAY);
      private boolean iteratingTrackerEntities = false;
@@ -16,7 +16,7 @@ index 2a66ce2ac54759562fb1dbef92d81ad985fcc13b..beb2411bc84bf59a92532393554652ec
  
      private void checkIteratingTrackerEntities() {
          if (!this.iteratingTrackerEntities) {
-@@ -1152,7 +1153,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1112,7 +1113,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.parallelTrackerEnabled) {
              this.iteratingTrackerEntities = true;
              try {
@@ -25,7 +25,7 @@ index 2a66ce2ac54759562fb1dbef92d81ad985fcc13b..beb2411bc84bf59a92532393554652ec
              } finally {
                  this.iteratingTrackerEntities = false;
              }
-@@ -1369,14 +1370,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1333,14 +1334,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
              java.util.List<ServerPlayer> toAdd = null;
              java.util.List<ServerPlayer> toRemove = null;
@@ -53,7 +53,7 @@ index 2a66ce2ac54759562fb1dbef92d81ad985fcc13b..beb2411bc84bf59a92532393554652ec
                  if (wantsToSee) {
                      if (toAdd == null) toAdd = new java.util.ArrayList<>(4);
                      toAdd.add(player);
-@@ -1386,7 +1398,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1350,7 +1362,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  }
              }
  
@@ -63,7 +63,7 @@ index 2a66ce2ac54759562fb1dbef92d81ad985fcc13b..beb2411bc84bf59a92532393554652ec
                  // need to purge any players possibly not in the chunk list
                  for (final ServerPlayerConnection conn : this.seenBy) {
                      final ServerPlayer player = conn.getPlayer();
-@@ -1538,13 +1551,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1502,13 +1515,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
  
          // DivineMC start - Parallel entity tracker - split updatePlayer into a read-only predicate and a mutating apply
          private boolean wantsToSee(final ServerPlayer player) {
@@ -82,7 +82,7 @@ index 2a66ce2ac54759562fb1dbef92d81ad985fcc13b..beb2411bc84bf59a92532393554652ec
              double distanceSquared = deltaToPlayerX * deltaToPlayerX + deltaToPlayerZ * deltaToPlayerZ; // Paper
              double rangeSquared = visibleRange * visibleRange;
              // Paper start - Configurable entity tracking range by Y
-@@ -1556,6 +1573,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1520,6 +1537,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                      visibleToPlayer = deltaToPlayerY * deltaToPlayerY <= rangeY * rangeY;
                  }
              }

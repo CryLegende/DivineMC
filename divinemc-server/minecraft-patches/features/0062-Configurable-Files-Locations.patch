@@ -5,7 +5,7 @@ Subject: [PATCH] Configurable Files Locations
 
 
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 6a9118f4a39f4c343cfda4e4a2b5122e861c5ebd..90d75edbce5ecd468d579cbe5a09d2fbd972b587 100644
+index 57aa349e237d063241d5efa451508d76022ffc55..e3d587cc492751730cdde011d04156dc8a5b575a 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -105,10 +105,12 @@ import org.jspecify.annotations.Nullable;
@@ -25,7 +25,7 @@ index 6a9118f4a39f4c343cfda4e4a2b5122e861c5ebd..90d75edbce5ecd468d579cbe5a09d2fb
      public static final Component CHAT_FILTERED_FULL = Component.translatable("chat.filtered_full");
      public static final Component DUPLICATE_LOGIN_DISCONNECT_MESSAGE = Component.translatable("multiplayer.disconnect.duplicate_login");
      private static final Logger LOGGER = LogUtils.getLogger();
-@@ -149,10 +151,17 @@ public abstract class PlayerList {
+@@ -148,10 +150,17 @@ public abstract class PlayerList {
          this.server = server;
          this.registries = registries;
          this.playerIo = playerIo;

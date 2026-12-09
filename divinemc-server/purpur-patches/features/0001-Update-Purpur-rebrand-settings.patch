@@ -5,10 +5,10 @@ Subject: [PATCH] Update Purpur rebrand settings
 
 
 diff --git a/src/main/java/org/purpurmc/purpur/PurpurConfig.java b/src/main/java/org/purpurmc/purpur/PurpurConfig.java
-index 7e0c527a1a60f0b7e4f7b7cd695772554130382f..ca9223d62444726070694cf564439ef3a1bc3624 100644
+index 6c6f4f6b5ecbfe6ff9e9417f8fbc3380a3182663..f1f1d449669efddf295bc02dd4da62a625545d7a 100644
 --- a/src/main/java/org/purpurmc/purpur/PurpurConfig.java
 +++ b/src/main/java/org/purpurmc/purpur/PurpurConfig.java
-@@ -230,10 +230,16 @@ public class PurpurConfig {
+@@ -242,10 +242,16 @@ public class PurpurConfig {
          deathMessageOnlyBroadcastToAffectedPlayer = getBoolean("settings.broadcasts.death.only-broadcast-to-affected-player", deathMessageOnlyBroadcastToAffectedPlayer);
      }
  

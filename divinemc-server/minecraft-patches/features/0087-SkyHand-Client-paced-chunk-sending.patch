@@ -5,7 +5,7 @@ Subject: [PATCH] SkyHand: Client-paced chunk sending
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 5b1da5be32538cb24689852d57baaf9e57fef653..e02150b91c0fd70e13e8b9dbd80717c081b9d650 100644
+index 0027975189a889442bff110a3a2ea9e24a8111ff..b72c42ba402e26b5d74a840b7e7aca995f24141b 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 @@ -836,6 +836,8 @@ public final class RegionizedPlayerChunkLoader {
@@ -40,10 +40,10 @@ index 5b1da5be32538cb24689852d57baaf9e57fef653..e02150b91c0fd70e13e8b9dbd80717c0
              this.flushDelayedTicketOps();
          }
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 1a07d520d2968d347fbbaa56cfe9dafb6b92bd76..a5308355da5382efa1f7ef75bd704e00a52b2dbf 100644
+index f87d777db84a5cf22e4118fb1784e96df8d6c644..e36795c36cb0f6ddf00bd8fbd292a3038c7187e2 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -273,6 +273,7 @@ public class ServerGamePacketListenerImpl
+@@ -275,6 +275,7 @@ public class ServerGamePacketListenerImpl
      private static final Component INVALID_COMMAND_SIGNATURE = Component.translatable("chat.disabled.invalid_command_signature").withStyle(ChatFormatting.RED);
      public ServerPlayer player;
      public final PlayerChunkSender chunkSender;
@@ -51,7 +51,7 @@ index 1a07d520d2968d347fbbaa56cfe9dafb6b92bd76..a5308355da5382efa1f7ef75bd704e00
      private int tickCount;
      private int ackBlockChangesUpTo = -1;
      private final TickThrottler dropSpamThrottler = new TickThrottler(20, 1480);
-@@ -3856,6 +3857,7 @@ public class ServerGamePacketListenerImpl
+@@ -3872,6 +3873,7 @@ public class ServerGamePacketListenerImpl
      public void handleChunkBatchReceived(final ServerboundChunkBatchReceivedPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          this.chunkSender.onChunkBatchReceivedByClient(packet.desiredChunksPerTick());

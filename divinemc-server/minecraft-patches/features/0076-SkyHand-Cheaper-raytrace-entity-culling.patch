@@ -5,7 +5,7 @@ Subject: [PATCH] SkyHand: Cheaper raytrace entity culling
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java
-index 1651698b79fd62b20c18a931849f8b4711d4d654..b4922fb0dafa04abbb33e7b0c886e75097d6e55a 100644
+index fdda4bccba082ffadcfce8f93789d6619e2ab398..086e0503362c3c7e8562934fa3bcca5897e050e0 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/ChunkEntitySlices.java
 @@ -200,6 +200,13 @@ public final class ChunkEntitySlices {
@@ -23,10 +23,10 @@ index 1651698b79fd62b20c18a931849f8b4711d4d654..b4922fb0dafa04abbb33e7b0c886e750
          final int len = this.entities.size();
          if (len == 0) {
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 58762aa23aa33070d58e1cd0564ee689f7450b78..6463b5d85f38295e2f540c8d3049b1b4c132c661 100644
+index 74b8e743745a7702cba2aede11537e3da169fa2f..72152442d14ab07d40c96c5a9655aa95a34c6587 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1162,7 +1162,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1145,7 +1145,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          }
          // DivineMC end - Imanity: Raytrace AntiXraySDK integration
          this.chunkPacketBlockController.onBlockChange(this, pos, blockState, oldState, updateFlags, updateLimit); // Paper - Anti-Xray

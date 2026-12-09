@@ -13,10 +13,10 @@ powered or unpowered). A full tick still runs every recheck-interval
 ticks. Hopper pickup and other subclass ticks are untouched.
 
 diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
-index 39b018231a92a979fce3cb9d8f8a24e5d3722324..090f97b538efc105abf63e7cfdd7f66f5b75abf5 100644
+index 4431b6ab02167abf1cac652d8b59c702183b7e1a..e251e079416063f6447726c8ff824fa1bbc25910 100644
 --- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
 +++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
-@@ -112,6 +112,14 @@ public abstract class AbstractMinecart extends VehicleEntity {
+@@ -113,6 +113,14 @@ public abstract class AbstractMinecart extends VehicleEntity {
      // Purpur end - Minecart settings and WASD controls
      public net.kyori.adventure.util.TriState frictionState = net.kyori.adventure.util.TriState.NOT_SET; // Paper - Friction API
      // CraftBukkit end
@@ -31,7 +31,7 @@ index 39b018231a92a979fce3cb9d8f8a24e5d3722324..090f97b538efc105abf63e7cfdd7f66f
  
      protected AbstractMinecart(final EntityType<?> type, final Level level) {
          super(type, level);
-@@ -326,6 +334,14 @@ public abstract class AbstractMinecart extends VehicleEntity {
+@@ -346,6 +354,14 @@ public abstract class AbstractMinecart extends VehicleEntity {
          this.checkBelowWorld();
          this.computeSpeed();
          // this.handlePortal(); // CraftBukkit - handled in postTick
@@ -46,7 +46,7 @@ index 39b018231a92a979fce3cb9d8f8a24e5d3722324..090f97b538efc105abf63e7cfdd7f66f
          this.behavior.tick();
          // CraftBukkit start
          org.bukkit.World bworld = this.level().getWorld();
-@@ -346,9 +362,75 @@ public abstract class AbstractMinecart extends VehicleEntity {
+@@ -366,9 +382,75 @@ public abstract class AbstractMinecart extends VehicleEntity {
              this.fallDistance *= 0.5;
          }
  

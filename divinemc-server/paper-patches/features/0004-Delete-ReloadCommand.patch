@@ -5,10 +5,10 @@ Subject: [PATCH] Delete ReloadCommand
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-index 8ed9dabef4f0d16c81bf650ff34b719636444abc..11e7b645d25cbd27b2edbcd2e28a1a9ba42c542a 100644
+index 72d5608b0420738e6ac82e84cacbb86a272a722e..01e03ac072d403e062934f1cafc4d1590b07a539 100644
 --- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-@@ -945,11 +945,6 @@ public final class CraftServer implements Server {
+@@ -895,11 +895,6 @@ public final class CraftServer implements Server {
  
      @Override
      public void reload() {
@@ -19,4 +19,4 @@ index 8ed9dabef4f0d16c81bf650ff34b719636444abc..11e7b645d25cbd27b2edbcd2e28a1a9b
 -        // Paper end - lifecycle events
          org.spigotmc.WatchdogThread.hasStarted = false; // Paper - Disable watchdog early timeout on reload
          this.reloadCount++;
-         this.configuration = YamlConfiguration.loadConfiguration(this.getConfigFile());
+         this.commandsConfiguration = YamlConfiguration.loadConfiguration(this.getCommandsConfigFile());

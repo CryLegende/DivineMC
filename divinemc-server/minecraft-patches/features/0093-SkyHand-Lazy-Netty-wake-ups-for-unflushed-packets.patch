@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Lazy Netty wake-ups for unflushed packets
 
 
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index fa28437ac761c4758542c2da50de13180a9ece5b..8562c6654f3b96211339ca42b2d75d7fa4d34a08 100644
+index 99e4b08dacaad29a9a32f5c7ebea8e2e10c71d14..9b5b3a922c9210c4fedd7b7b6f0d656033ea39b2 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -503,6 +503,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -468,6 +468,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
              // Paper start - Optimise non-flush packet sending
              if (!flush && org.bxteam.divinemc.config.DivineConfig.NetworkCategory.optimizeNonFlushPacketSending) {
                  this.eventLoop.lazyExecute(() -> this.doSendPacket(packet, listener, flush));
@@ -20,10 +20,10 @@ index fa28437ac761c4758542c2da50de13180a9ece5b..8562c6654f3b96211339ca42b2d75d7f
                  this.channel.eventLoop().execute(() -> this.doSendPacket(packet, listener, flush));
              }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index afd72efb88ed8c4dac83e16cf1abaa331ef79cb2..54ce0cae70ea0a8566a8f8c6437521b21a2c7f59 100644
+index 0468e142df12a4fcd854dc74e06df49d8c3c4dda..45b5125d9239c2b63872d66d15585a110f862689 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1951,6 +1951,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1959,6 +1959,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              player.connection.chunkSender.sendNextChunks(player);
              player.connection.resumeFlushing();
          }

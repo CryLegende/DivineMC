@@ -5,10 +5,10 @@ Subject: [PATCH] Fix MC-73719
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 432dd83733d871c94a644ff3405c5970a607b125..52d424f9aa1a5f09cd9427423b9fa1fabf69f542 100644
+index 4247a7ac79a1b03db460a6cb3c13baffe8cba8a4..dd5ca51a2ccdd0f3f5fb8547746737523c701a4e 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -176,6 +176,25 @@ public class ServerEntity {
+@@ -171,6 +171,25 @@ public class ServerEntity {
                  PositionPath position = this.interpolationTracker.getPositionPath(currentPosition);
                  this.interpolationTracker.clear();
                  MovementPacket<ClientGamePacketListener> packet;
@@ -22,7 +22,7 @@ index 432dd83733d871c94a644ff3405c5970a607b125..52d424f9aa1a5f09cd9427423b9fa1fa
 +                    double dy = currentPosition.y - base.y;
 +                    double dz = currentPosition.z - base.z;
 +                    boolean positionChanged = (dx * dx + dy * dy + dz * dz) >= 7.62939453125E-6D;
-+                    if (positionChanged || shouldSendRotation || this.forceStateResync || this.teleportDelay > 400) {
++                    if (positionChanged || shouldSendRotation || this.teleportDelay > 400) {
 +                        this.teleportDelay = 0;
 +                        this.synchronizer.sendToTrackingPlayers(this.snapNoAiDragon(base));
 +                        this.positionCodec.setBase(currentPosition);
@@ -34,7 +34,7 @@ index 432dd83733d871c94a644ff3405c5970a607b125..52d424f9aa1a5f09cd9427423b9fa1fa
                  if (this.entity instanceof AbstractArrow) {
                      packet = this.createMovePacket(position, yRotn, xRotn, true, true);
                  } else {
-@@ -413,6 +432,21 @@ public class ServerEntity {
+@@ -479,6 +498,21 @@ public class ServerEntity {
          }
      }
  
@@ -46,7 +46,7 @@ index 432dd83733d871c94a644ff3405c5970a607b125..52d424f9aa1a5f09cd9427423b9fa1fa
 +        Vec3 detour = target.add(0.0, lastSent.y > target.y ? -128.0 : 128.0, 0.0);
 +        return new ClientboundBundlePacket(
 +            List.of(
-+                new ClientboundEntityPositionSyncPacket(this.entity.getId(), PositionPath.of(detour), yRot, xRot, this.entity.onGround()),
++                new ClientboundEntityPositionSyncPacket(this.entity.getId(), PositionPath.of(detour), yRot, xRot, this.entity.getYHeadRot(), this.entity.onGround()),
 +                ClientboundEntityPositionSyncPacket.of(this.entity)
 +            )
 +        );
@@ -57,7 +57,7 @@ index 432dd83733d871c94a644ff3405c5970a607b125..52d424f9aa1a5f09cd9427423b9fa1fa
          return this.positionCodec.getBase();
      }
 diff --git a/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java b/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java
-index e75c6494da7c0dd96bcb6cf51a467ee511a3bf21..1d2bd948ce647515dbb35acafaa04b1284fbee2b 100644
+index fc310dce80916cf684e2b38cd98e3760b16c9d64..be984ced73258f5c0677dd9e7e1d1b8e4ab3d155 100644
 --- a/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java
 +++ b/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java
 @@ -308,6 +308,11 @@ public class EnderDragon extends Mob implements Enemy {

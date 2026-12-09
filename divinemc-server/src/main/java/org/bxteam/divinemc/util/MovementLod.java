@@ -205,6 +205,14 @@ public final class MovementLod implements ServerEntity.Synchronizer {
         }
     }
 
+    /**
+     * The entity teleported: the tracker sends every viewer an absolute position, so players behind are first brought to
+     * the newest logged state (head rotation and velocity included), then nobody is behind any more.
+     */
+    public void onTeleport(final boolean trackDelta) {
+        this.catchUp(trackDelta);
+    }
+
     private void catchUp(final boolean trackDelta) {
         if (this.stale.isEmpty()) {
             return;
@@ -238,7 +246,7 @@ public final class MovementLod implements ServerEntity.Synchronizer {
             for (int i = known + 1; i <= this.steps; i++) {
                 path.add(new PositionStep(this.stepPos[i], Math.clamp(this.stepTick[i] - this.stepTick[i - 1], 1, MAX_STEP_TICKS)));
             }
-            positions = PositionPath.stepped(path);
+            positions = PositionPath.stepped(path, false);
         }
 
         Packet<? super ClientGamePacketListener> move = null;

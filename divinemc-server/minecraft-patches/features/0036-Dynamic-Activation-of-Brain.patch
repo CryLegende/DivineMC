@@ -5,10 +5,10 @@ Subject: [PATCH] Dynamic Activation of Brain
 
 
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
-index 829f7685904fd741e00403647ae76d32275c34a3..1d9edbd1b8a71662b71d3d96caa0dc7fd14b6257 100644
+index 699783e23a2cb71dcf4dab517556aa863dd37fdf..b3303ac4a4233b8fdf6a68cfb538b8738f2f4001 100644
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
-@@ -166,6 +166,21 @@ public final class ActivationRange {
+@@ -167,6 +167,21 @@ public final class ActivationRange {
                  }
  
                  ActivationRange.activateEntity(entity);
@@ -31,10 +31,10 @@ index 829f7685904fd741e00403647ae76d32275c34a3..1d9edbd1b8a71662b71d3d96caa0dc7f
          }
      }
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 6e893816510036481af65ef60456c4097b87c5c2..1318814d279c8f26d1801a243771141f1311f5e9 100644
+index ce0b01ce58fd2dcd4a434f11ebe5d9ee2d19d274..2d7db0d1a03c927529cc8b99c6e95e626b427262 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -921,6 +921,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -920,6 +920,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              this.entityTickList
                  .forEach(
                      entity -> {
@@ -43,10 +43,10 @@ index 6e893816510036481af65ef60456c4097b87c5c2..1318814d279c8f26d1801a243771141f
                              if (!tickRateManager.isEntityFrozen(entity)) {
                                  profiler.push("checkDespawn");
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 879b6e155a9ac1e657498a936afa7171e0491b45..72dfb705ec6f09e37693c09650a074d0b33534c9 100644
+index dba1d602d859686c27df113b0953fc4018835825..d19a53dc75c2502f17645c1520ff1f8a5bbfe02b 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -389,6 +389,8 @@ public abstract class Entity
+@@ -384,6 +384,8 @@ public abstract class Entity
      public boolean fixedPose = false; // Paper - Expand Pose API
      private final int despawnTime; // Paper - entity despawn time limit
      public int totalEntityAge; // Paper - age-like counter for all entities
@@ -56,7 +56,7 @@ index 879b6e155a9ac1e657498a936afa7171e0491b45..72dfb705ec6f09e37693c09650a074d0
      public @Nullable Boolean immuneToFire = null; // Purpur - Fire immune API
      // Paper start - EAR 2
 diff --git a/net/minecraft/world/entity/EntityType.java b/net/minecraft/world/entity/EntityType.java
-index e4fd3727cdf99bebed91ac195034e988cdc9951b..8f0893d42dd56d8a3cac5d142f7d2b0d23eb435c 100644
+index 0a66ccd39bd3fe3799251d8716f676b3ee243f25..4a2d65ef911b0ae216c0bcebff2a9203591f4b71 100644
 --- a/net/minecraft/world/entity/EntityType.java
 +++ b/net/minecraft/world/entity/EntityType.java
 @@ -67,6 +67,7 @@ public class EntityType<T extends Entity> implements EntityTypeTest<Entity, T>,
@@ -68,10 +68,10 @@ index e4fd3727cdf99bebed91ac195034e988cdc9951b..8f0893d42dd56d8a3cac5d142f7d2b0d
      private @Nullable Component description;
      private final Optional<ResourceKey<LootTable>> lootTable;
 diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
-index 8ff693203195048442fc8e9df336c5e5de747c85..63a1e42dfb27a039b517bc55ea304975e211f898 100644
+index b2a895b375b07814301da3627bf1a3e7633610dd..4ae88678adcdcaab7bdb37342cf79bc4e7667808 100644
 --- a/net/minecraft/world/entity/Mob.java
 +++ b/net/minecraft/world/entity/Mob.java
-@@ -227,10 +227,10 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+@@ -229,10 +229,10 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
          super.inactiveTick();
          if (!this.aware) return; // Paper - Do not tick AI for inactive unaware mobs
          final boolean isThrottled = this.level().paperConfig().entities.behavior.inactiveMobGoalSelectorThrottleRate.enabled() && inactiveTickDisableCounter++ % this.level().paperConfig().entities.behavior.inactiveMobGoalSelectorThrottleRate.intValue() != 0; // Paper - Throttle inactive goal selector ticking
@@ -84,7 +84,7 @@ index 8ff693203195048442fc8e9df336c5e5de747c85..63a1e42dfb27a039b517bc55ea304975
              this.targetSelector.tick();
          }
      }
-@@ -859,17 +859,17 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+@@ -877,17 +877,17 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
          int idBasedTickCount = this.tickCount + this.getId();
          if (idBasedTickCount % 2 != 0 && this.tickCount > 1) {
              profiler.push("targetSelector");
@@ -148,7 +148,7 @@ index 0439543fbb25ddb974550fe9dbdaa479e330937d..5ea8135b5a0d17b77f931038b219a3c1
      public boolean hasTasks() {
          for (final WrappedGoal task : this.availableGoals) {
 diff --git a/net/minecraft/world/entity/animal/allay/Allay.java b/net/minecraft/world/entity/animal/allay/Allay.java
-index 4ad9a8d54bb804c8692f9eba0f7c5affca8d6de3..4a48889441fa9470645395557c8f8f78a9999f77 100644
+index 338021d4c98eb92b21cb8acf7ed7b3272de475c5..6c689f3e8798602fb984a15492968164854ebc47 100644
 --- a/net/minecraft/world/entity/animal/allay/Allay.java
 +++ b/net/minecraft/world/entity/animal/allay/Allay.java
 @@ -102,6 +102,7 @@ public class Allay extends PathfinderMob implements InventoryCarrier, VibrationS
@@ -184,10 +184,10 @@ index 4ad9a8d54bb804c8692f9eba0f7c5affca8d6de3..4a48889441fa9470645395557c8f8f78
  
      @Override
 diff --git a/net/minecraft/world/entity/animal/axolotl/Axolotl.java b/net/minecraft/world/entity/animal/axolotl/Axolotl.java
-index adf937ea7225a546c3f41c37a70a4274041abe80..9e469569706750b194338200d801399ab05912b3 100644
+index 2dea9f1d7d3e8b5a01d3e377def2a5bb40e18b7f..28127aca0053f62a1c4a89b4d587aac2730ca5cd 100644
 --- a/net/minecraft/world/entity/animal/axolotl/Axolotl.java
 +++ b/net/minecraft/world/entity/animal/axolotl/Axolotl.java
-@@ -114,6 +114,7 @@ public class Axolotl extends Animal implements Bucketable {
+@@ -111,6 +111,7 @@ public class Axolotl extends Animal implements Bucketable {
          .withEyeHeight(0.09375F)
          .withAttachments(EntityAttachments.builder().attach(EntityAttachment.PASSENGER, 0.0F, 0.1875F, 0.0F));
      private static final int REGEN_BUFF_BASE_DURATION = 100;
@@ -195,7 +195,7 @@ index adf937ea7225a546c3f41c37a70a4274041abe80..9e469569706750b194338200d801399a
  
      public Axolotl(final EntityType<? extends Axolotl> type, final Level level) {
          super(type, level);
-@@ -433,16 +434,19 @@ public class Axolotl extends Animal implements Bucketable {
+@@ -430,16 +431,19 @@ public class Axolotl extends Animal implements Bucketable {
      protected void customServerAiStep(final ServerLevel level) {
          ProfilerFiller profiler = Profiler.get();
          profiler.push("axolotlBrain");
@@ -225,7 +225,7 @@ index adf937ea7225a546c3f41c37a70a4274041abe80..9e469569706750b194338200d801399a
  
      public static AttributeSupplier.Builder createAttributes() {
 diff --git a/net/minecraft/world/entity/animal/frog/Frog.java b/net/minecraft/world/entity/animal/frog/Frog.java
-index 79e1e1a0664cb08c1263f43b8abc3dae2828863f..f5455d019bab2aedb9d54e9f77578e9c672aac80 100644
+index 85ef95f4a1a2ca1fc00b21e882251f5fe7a78d9d..6c4cf262ae4d418ba9e4c34bbf991c7c984612b7 100644
 --- a/net/minecraft/world/entity/animal/frog/Frog.java
 +++ b/net/minecraft/world/entity/animal/frog/Frog.java
 @@ -85,6 +85,7 @@ public class Frog extends Animal {
@@ -297,7 +297,7 @@ index c62021194a2675bf2f5c1fa618e0889caa7a7653..daedfef872b25d593abd13b2e63e679d
  
      public static AttributeSupplier.Builder createAttributes() {
 diff --git a/net/minecraft/world/entity/animal/goat/Goat.java b/net/minecraft/world/entity/animal/goat/Goat.java
-index c54e3441edd53a9db4006efbb39967a87ff806c1..b4f1f23bf75b4a3cae887151d42a8530d28affc4 100644
+index 0631acbbbbc7caee5071097784797c91b7bb913a..81a819afd0ff5d51608de87c45da258f313b58f2 100644
 --- a/net/minecraft/world/entity/animal/goat/Goat.java
 +++ b/net/minecraft/world/entity/animal/goat/Goat.java
 @@ -87,6 +87,7 @@ public class Goat extends Animal {
@@ -411,10 +411,10 @@ index 860c079013507852aa9d6b0aaeb5970e9d693fcb..0d79387ad06e168f4d9b916afccc398b
  
      @Override
 diff --git a/net/minecraft/world/entity/monster/warden/Warden.java b/net/minecraft/world/entity/monster/warden/Warden.java
-index 9302e5ba66e9cedec25b868ff51954c888b76a22..aea17671587d0ce6c3f20861a05292ad9f914d14 100644
+index 1f6405d21f405b1c5cf5ee21ac3dff77eaa8e6af..30df97fc098f6043c5a726d9176b593ed3256967 100644
 --- a/net/minecraft/world/entity/monster/warden/Warden.java
 +++ b/net/minecraft/world/entity/monster/warden/Warden.java
-@@ -119,6 +119,7 @@ public class Warden extends Monster implements VibrationSystem {
+@@ -120,6 +120,7 @@ public class Warden extends Monster implements VibrationSystem {
      private final VibrationSystem.User vibrationUser;
      private VibrationSystem.Data vibrationData;
      private AngerManagement angerManagement = new AngerManagement(this::canTargetEntity, Collections.emptyList());
@@ -422,7 +422,7 @@ index 9302e5ba66e9cedec25b868ff51954c888b76a22..aea17671587d0ce6c3f20861a05292ad
  
      public Warden(final EntityType<? extends Monster> type, final Level level) {
          super(type, level);
-@@ -314,20 +315,23 @@ public class Warden extends Monster implements VibrationSystem {
+@@ -315,20 +316,23 @@ public class Warden extends Monster implements VibrationSystem {
      protected void customServerAiStep(final ServerLevel level) {
          ProfilerFiller profiler = Profiler.get();
          profiler.push("wardenBrain");
@@ -459,10 +459,10 @@ index 9302e5ba66e9cedec25b868ff51954c888b76a22..aea17671587d0ce6c3f20861a05292ad
  
      @Override
 diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
-index b7d5037ebfd306f37f689df161406a72645d1e9a..167dbbb04de7c0956efe6c6ec5e06dfea32f00e1 100644
+index 3d2d7920e223e2fe35f6767e4618318f55985e8b..ac3d6e8ebbfa166b0f92623703849b143343fa6e 100644
 --- a/net/minecraft/world/entity/npc/villager/Villager.java
 +++ b/net/minecraft/world/entity/npc/villager/Villager.java
-@@ -180,6 +180,8 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+@@ -179,6 +179,8 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
      );
      private boolean isLobotomized = false; public boolean isLobotomized() { return this.isLobotomized; } // Purpur - Lobotomize stuck villagers
      private int notLobotomizedCount = 0; // Purpur - Lobotomize stuck villagers
@@ -471,7 +471,7 @@ index b7d5037ebfd306f37f689df161406a72645d1e9a..167dbbb04de7c0956efe6c6ec5e06dfe
  
      public Villager(final EntityType<? extends Villager> entityType, final Level level) {
          super(entityType, level);
-@@ -386,7 +388,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+@@ -385,7 +387,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
          } else {
              this.isLobotomized = false;
          }

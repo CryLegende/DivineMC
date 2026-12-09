@@ -5,10 +5,10 @@ Subject: [PATCH] Optimize default values for configs
 
 
 diff --git a/src/main/java/org/purpurmc/purpur/PurpurConfig.java b/src/main/java/org/purpurmc/purpur/PurpurConfig.java
-index cdb0d2f7133d96ba459af36a947a29231017f44c..9f93a81292f2565296a5ebe7b783877500601013 100644
+index ddc92c0bd6552be6acd3ae28d8aab5757b986a6b..e3a3b552b32d2387187c0b7149b176086223036a 100644
 --- a/src/main/java/org/purpurmc/purpur/PurpurConfig.java
 +++ b/src/main/java/org/purpurmc/purpur/PurpurConfig.java
-@@ -246,7 +246,7 @@ public class PurpurConfig {
+@@ -258,7 +258,7 @@ public class PurpurConfig {
          laggingThreshold = getDouble("settings.lagging-threshold", laggingThreshold);
      }
  

@@ -22,12 +22,12 @@ Example config in paper-world-defaults.yml:
 ```
 
 diff --git a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-index f5005cc53cf0b9f85006e403302d3610ee1cadc8..ae0f8318f65327a52ca40e4603d5a66447d8e132 100644
+index 2bbf17f0bb5d2dfc3fe524c0d477b44e8753ebb2..c6fc003672a84fda5b28b2c431bc13783ef17cb2 100644
 --- a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-@@ -187,6 +187,17 @@ public class WorldConfiguration extends ConfigurationPart {
-             @MergeMap
-             public Reference2IntMap<MobCategory> ticksPerSpawn = Util.make(new Reference2IntOpenHashMap<>(NaturalSpawner.SPAWNING_CATEGORIES.length), map -> Arrays.stream(NaturalSpawner.SPAWNING_CATEGORIES).forEach(mobCategory -> map.put(mobCategory, -1)));
+@@ -333,6 +333,17 @@ public class WorldConfiguration extends ConfigurationPart {
+                 map.put(MobCategory.AMBIENT, 1);
+             });
  
 +            // Paper start - throttle failed spawn attempts
 +            public SpawningThrottle spawningThrottle;

@@ -7,28 +7,28 @@ Original license: GPLv3
 Original project: https://github.com/plasmoapp/matter
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftChunk.java b/src/main/java/org/bukkit/craftbukkit/CraftChunk.java
-index f8254b3ec264f2ece70a2635823493b90fb45ad8..6255006a5397811acc031dbf399cc916606f4dab 100644
+index 299dfa8b75f9029bf899fc67f9ec495709c521d0..e96f16e138d4af34aafcf1453596fdbd99ff4c49 100644
 --- a/src/main/java/org/bukkit/craftbukkit/CraftChunk.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftChunk.java
 @@ -191,7 +191,12 @@ public class CraftChunk implements Chunk {
      @Override
      public boolean isSlimeChunk() {
          // 987234911L is taken from Slime when seeing if a slime can spawn in a chunk
--        return this.level.paperConfig().entities.spawning.allChunksAreSlimeChunks || WorldgenRandom.seedSlimeChunk(this.getX(), this.getZ(), this.getWorld().getSeed(), level.spigotConfig.slimeSeed).nextInt(10) == 0; // Paper
+-        return this.level.paperConfig().entities.spawning.allChunksAreSlimeChunks || WorldgenRandom.seedSlimeChunk(this.getX(), this.getZ(), this.getWorld().getSeed(), level.paperConfig().entities.spawning.slimeChunkSeed.or(987234911L)).nextInt(10) == 0; // Paper
 +        // DivineMC start - Implement Secure Seed
 +        boolean isSlimeChunk = org.bxteam.divinemc.config.DivineConfig.MiscCategory.enableSecureSeed
 +                ? this.level.getChunk(this.getX(), this.getZ()).isSlimeChunk()
-+                : WorldgenRandom.seedSlimeChunk(this.getX(), this.getZ(), this.getWorld().getSeed(), this.level.spigotConfig.slimeSeed).nextInt(10) == 0; // Paper
++                : WorldgenRandom.seedSlimeChunk(this.getX(), this.getZ(), this.getWorld().getSeed(), this.level.paperConfig().entities.spawning.slimeChunkSeed.or(987234911L)).nextInt(10) == 0; // Paper
 +        return this.level.paperConfig().entities.spawning.allChunksAreSlimeChunks || isSlimeChunk;
 +        // DivineMC end - Implement Secure Seed
      }
  
      @Override
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-index 11e7b645d25cbd27b2edbcd2e28a1a9ba42c542a..4bd52a2b122d9757bc6de6a2174b24935b59faf7 100644
+index 01e03ac072d403e062934f1cafc4d1590b07a539..efa66f59c9501468716a0f51819a2f34a5e8ad9b 100644
 --- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-@@ -1228,7 +1228,11 @@ public final class CraftServer implements Server {
+@@ -1156,7 +1156,11 @@ public final class CraftServer implements Server {
              .orElse(null);
          RegistryAccess contextRegistryAccess = registryAccess;
          if (worldGenSettings == null) {
