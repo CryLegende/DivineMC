@@ -300,6 +300,16 @@ public class DivineConfig {
         public static int pluginGuardReportMinutes = 0;
         public static boolean pluginGuardReportHandlers = false;
 
+        // SkyHand - CPU placement
+        public static boolean cpuPlacementEnabled = false;
+        public static List<String> cpuPlacementDedicatedThreads = new java.util.ArrayList<>(List.of("Server thread"));
+        public static String cpuPlacementServiceCpus = "";
+        public static List<String> cpuPlacementServiceThreads = new java.util.ArrayList<>(List.of(
+            "JVMCI", "C1 CompilerThread", "C2 CompilerThread", "ZWorkerOld", "ZDriverMajor", "ZDirector", "ZStat",
+            "ZUncommitter", "ZUnmapper", "StringDedupThread", "Native Heap Trimmer", "Monitor Deflation",
+            "VM Periodic Task Thread", "Service Thread", "Common-Cleaner"));
+        public static int cpuPlacementIntervalMs = 1000;
+
         // Async pathfinding settings
         public static boolean asyncPathfinding = true;
         public static int asyncPathfindingMaxThreads = 1;
@@ -343,6 +353,32 @@ public class DivineConfig {
             portalSearchPrefetch();
             parallelSensors();
             autoAllocation();
+            cpuPlacement();
+        }
+
+        // SkyHand - CPU placement
+        private static void cpuPlacement() {
+            cpuPlacementEnabled = getBoolean(ConfigCategory.ASYNC.key("cpu-placement.enabled"), cpuPlacementEnabled,
+                "Linux only. Gives each thread of 'dedicated-threads' a whole physical core (no other thread of the server",
+                "may run on it, its SMT sibling included), moves the JVM threads of 'service-threads' to 'service-cpus', and keeps",
+                "every other thread on the server's own CPUs minus those cores. Made for dual-CCD Ryzen (X3D): game threads keep",
+                "the big L3 cache, the JIT compiler and the old-generation GC run on the other CCD. Off = everything back on the",
+                "server's CPUs (/divinemc reload). Ignored when guru mode is on.");
+            cpuPlacementDedicatedThreads = getStringList(ConfigCategory.ASYNC.key("cpu-placement.dedicated-threads"), cpuPlacementDedicatedThreads,
+                "Thread names (as in a thread dump; only the first 15 characters count) that get a core to themselves, in order.",
+                "At least 2 cores always stay shared. Example: 'Server thread', 'world - ServerLevel Tick Worker' (parallel world ticking).");
+            cpuPlacementServiceCpus = getString(ConfigCategory.ASYNC.key("cpu-placement.service-cpus"), cpuPlacementServiceCpus,
+                "Kernel CPU list for the service threads, e.g. 8-15,24-31. Empty = service threads stay with the others.");
+            cpuPlacementServiceThreads = getStringList(ConfigCategory.ASYNC.key("cpu-placement.service-threads"), cpuPlacementServiceThreads,
+                "Thread name prefixes moved to 'service-cpus' (JVM compiler, old-generation ZGC, JVM housekeeping).",
+                "Young-generation ZGC workers are left with the game threads on purpose: they copy the freshest objects.");
+            cpuPlacementIntervalMs = getInt(ConfigCategory.ASYNC.key("cpu-placement.interval-ms"), cpuPlacementIntervalMs,
+                "How often new threads are placed (a new thread runs on its creator's CPUs until then).");
+            if (cpuPlacementEnabled && guruMode) {
+                LOGGER.warn("cpu-placement is ignored while guru mode is on");
+            }
+            org.bxteam.divinemc.async.CpuPlacement.configure(cpuPlacementEnabled && !guruMode, cpuPlacementDedicatedThreads,
+                cpuPlacementServiceCpus, cpuPlacementServiceThreads, cpuPlacementIntervalMs);
         }
 
         private static void enableAutoAllocation() {
