@@ -299,6 +299,7 @@ public class DivineConfig {
         public static int pluginGuardTimeoutMs = 50;
         public static int pluginGuardReportMinutes = 0;
         public static boolean pluginGuardReportHandlers = false;
+        public static boolean pluginGuardFastLookup = true; // SkyHand - plugin guard fast lookup
 
         // SkyHand - CPU placement
         public static boolean cpuPlacementEnabled = false;
@@ -500,6 +501,11 @@ public class DivineConfig {
             pluginGuardReportHandlers = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.report-handlers"), pluginGuardReportHandlers,
                 "With the report, list under each plugin the listeners and events that waited or ran the longest (measures every",
                 "guarded call: for diagnosis, leave off otherwise).");
+            // SkyHand start - plugin guard fast lookup
+            pluginGuardFastLookup = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.plugin-guard.fast-lookup"), pluginGuardFastLookup,
+                "Find each plugin's guard without taking a lock on every handler call from the world and region threads.",
+                "Same decisions and same locks, only the lookup is cheaper.");
+            // SkyHand end - plugin guard fast lookup
             org.bxteam.divinemc.async.rct.PluginEventGuard.reset();
             // SkyHand end - full regionized ticking
 

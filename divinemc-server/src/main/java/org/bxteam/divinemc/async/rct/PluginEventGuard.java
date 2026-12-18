@@ -46,6 +46,14 @@ public final class PluginEventGuard {
     private static final Logger LOGGER = LoggerFactory.getLogger("DivineMC Plugin Guard");
     private static final Pattern FOLIA_SUPPORTED = Pattern.compile("(?m)^folia-supported:\\s*['\"]?true['\"]?\\s*$");
     private static final Map<Plugin, Entry> ENTRIES = new ConcurrentHashMap<>();
+    // SkyHand start - plugin guard fast lookup
+    /**
+     * The entries of ENTRIES already asked for, by plugin identity, read without any lock on every handler call (see entry()).
+     * Never modified once published: a new plugin publishes a new table. Only holds entries still in ENTRIES (FAST_LOCK).
+     */
+    private static volatile FastEntries FAST = FastEntries.EMPTY;
+    private static final Object FAST_LOCK = new Object();
+    // SkyHand end - plugin guard fast lookup
     /** LevelTicks subclasses seen, with the decision last logged for each (see levelTicksMayRunPerRegion). */
     private static final Map<Class<?>, Boolean> LEVEL_TICKS_DECISIONS = new ConcurrentHashMap<>();
     private static final AtomicLong NEXT_REPORT = new AtomicLong();
@@ -127,9 +135,92 @@ public final class PluginEventGuard {
         if (server == null || thread == server.getRunningThread()) {
             return null;
         }
-        final Entry entry = ENTRIES.computeIfAbsent(plugin, PluginEventGuard::create);
+        final Entry entry = DivineConfig.AsyncCategory.pluginGuardFastLookup ? entry(plugin) : ENTRIES.computeIfAbsent(plugin, PluginEventGuard::create); // SkyHand - plugin guard fast lookup
         return entry.parallel ? null : entry;
     }
+
+    // SkyHand start - plugin guard fast lookup
+    /**
+     * Same entry as {@code ENTRIES.computeIfAbsent(plugin, create)}, found without a lock once known. ENTRIES.computeIfAbsent
+     * locks the map's bin whenever the plugin is not first in it, on every handler call from every region thread.
+     */
+    static Entry entry(final Plugin plugin) {
+        final Entry known = FAST.get(plugin);
+        if (known != null) {
+            return known;
+        }
+        final Entry entry = ENTRIES.computeIfAbsent(plugin, PluginEventGuard::create);
+        synchronized (FAST_LOCK) {
+            // a reset or forget in between dropped this entry: use it for this call only, as computeIfAbsent alone would
+            if (ENTRIES.get(plugin) == entry) {
+                FAST = FAST.with(plugin, entry);
+            }
+        }
+        return entry;
+    }
+
+    /** Open addressing table keyed by identity, read-only once published. */
+    private static final class FastEntries {
+        private static final FastEntries EMPTY = new FastEntries(new Object[16], new Entry[16], 0);
+
+        private final Object[] keys;
+        private final Entry[] values;
+        private final int size;
+
+        private FastEntries(final Object[] keys, final Entry[] values, final int size) {
+            this.keys = keys;
+            this.values = values;
+            this.size = size;
+        }
+
+        private static int slot(final Object key, final int mask) {
+            final int hash = System.identityHashCode(key);
+            return (hash ^ (hash >>> 16)) & mask;
+        }
+
+        private Entry get(final Plugin plugin) {
+            final Object[] keys = this.keys;
+            final int mask = keys.length - 1;
+            for (int i = slot(plugin, mask); ; i = (i + 1) & mask) {
+                final Object key = keys[i];
+                if (key == plugin) {
+                    return this.values[i];
+                }
+                if (key == null) {
+                    return null;
+                }
+            }
+        }
+
+        private FastEntries with(final Plugin plugin, final Entry entry) {
+            int capacity = this.keys.length;
+            while ((this.size + 1) * 2 > capacity) {
+                capacity <<= 1;
+            }
+            final Object[] keys = new Object[capacity];
+            final Entry[] values = new Entry[capacity];
+            int size = 0;
+            for (int i = 0; i < this.keys.length; i++) {
+                if (this.keys[i] != null && this.keys[i] != plugin) {
+                    put(keys, values, this.keys[i], this.values[i]);
+                    size++;
+                }
+            }
+            put(keys, values, plugin, entry);
+            return new FastEntries(keys, values, size + 1);
+        }
+
+        private static void put(final Object[] keys, final Entry[] values, final Object key, final Entry value) {
+            final int mask = keys.length - 1;
+            int i = slot(key, mask);
+            while (keys[i] != null) {
+                i = (i + 1) & mask;
+            }
+            keys[i] = key;
+            values[i] = value;
+        }
+    }
+    // SkyHand end - plugin guard fast lookup
 
     public static void call(final Entry entry, final RegisteredListener registration, final Event event) throws EventException {
         entry.calls.increment();
@@ -238,14 +329,24 @@ public final class PluginEventGuard {
 
     /** Forgets every plugin's decision (config reload, plugin reload). */
     public static void reset() {
-        ENTRIES.clear();
+        // SkyHand start - plugin guard fast lookup
+        synchronized (FAST_LOCK) {
+            ENTRIES.clear();
+            FAST = FastEntries.EMPTY;
+        }
+        // SkyHand end - plugin guard fast lookup
         LEVEL_TICKS_DECISIONS.clear();
         NEXT_REPORT.set(0L);
     }
 
     /** Forgets an unloaded plugin: its entry and listener classes would keep the old plugin and its classes in memory. */
     public static void forget(final Plugin plugin) {
-        ENTRIES.remove(plugin);
+        // SkyHand start - plugin guard fast lookup
+        synchronized (FAST_LOCK) {
+            ENTRIES.remove(plugin);
+            FAST = FastEntries.EMPTY;
+        }
+        // SkyHand end - plugin guard fast lookup
         final ClassLoader loader = plugin.getClass().getClassLoader();
         LEVEL_TICKS_DECISIONS.keySet().removeIf(type -> {
             for (ClassLoader current = type.getClassLoader(); current != null; current = current.getParent()) {
