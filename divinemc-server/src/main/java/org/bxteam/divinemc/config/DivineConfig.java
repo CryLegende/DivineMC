@@ -721,6 +721,7 @@ public class DivineConfig {
         public static boolean asyncPlayerDataWrites = true;
         public static boolean leanPlayerSaves = true; // SkyHand - lean player saves
         public static boolean inventoryCriteriaIndex = true; // SkyHand - inventory change criteria indexed by item
+        public static boolean linearStatsDecode = true; // SkyHand - linear stats decode
         public static boolean cheapBlockEntityCount = true; // SkyHand - cheap block entity count
         public static boolean clockSpeedSync = true;
         public static int clockSpeedSyncOldClientResyncTicks = 4;
@@ -918,6 +919,13 @@ public class DivineConfig {
                 "When enabled, a change in a player's inventory (pickup, click, a menu opening) only tests the advancement criteria",
                 "that can match the changed item (inventory_changed criteria naming it, or looking at the whole inventory), instead",
                 "of every unfinished one, such as the hundreds of recipe unlocks. Same advancements and recipes are granted.");
+
+            // SkyHand start - linear stats decode
+            linearStatsDecode = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.linear-stats-decode.enabled"), linearStatsDecode,
+                "When enabled, a player's statistics file is read in linear time when they join: the game compares each statistic",
+                "read with all the ones before it (a veteran's file holds hundreds per type: several ms on the main thread at login).",
+                "Same statistics, same errors for unknown entries.");
+            // SkyHand end - linear stats decode
 
             // SkyHand start - cheap block entity count
             cheapBlockEntityCount = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.cheap-block-entity-count.enabled"), cheapBlockEntityCount,

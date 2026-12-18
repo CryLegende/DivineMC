@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Fri, 18 Dec 2026 01:13:21 +0100
+Subject: [PATCH] SkyHand: Linear stats decode
+
+
+diff --git a/net/minecraft/stats/ServerStatsCounter.java b/net/minecraft/stats/ServerStatsCounter.java
+index 6a518c77056e8a2f17d101e57a3945a5b14fc84b..42ca3215d39c532137ee976a864d206c2a1cdf81 100644
+--- a/net/minecraft/stats/ServerStatsCounter.java
++++ b/net/minecraft/stats/ServerStatsCounter.java
+@@ -49,10 +49,26 @@ public class ServerStatsCounter extends StatsCounter {
+             groupedStats.forEach((type, values) -> stats.putAll((Map<? extends Stat<?>, ? extends Integer>)values));
+             return stats;
+         }, map -> map.entrySet().stream().collect(Collectors.groupingBy(entry -> entry.getKey().getType(), Util.toMap())));
++    // SkyHand start - linear stats decode: same codec, each stat type's map read in linear time
++    private static final Codec<Map<Stat<?>, Integer>> LINEAR_STATS_CODEC = Codec.dispatchedMap(
++            BuiltInRegistries.STAT_TYPE.byNameCodec(), Util.memoize((StatType<?> type) -> ServerStatsCounter.skyhand$createTypedStatsCodec(type, true))
++        )
++        .xmap(groupedStats -> {
++            Map<Stat<?>, Integer> stats = new HashMap<>();
++            groupedStats.forEach((type, values) -> stats.putAll((Map<? extends Stat<?>, ? extends Integer>)values));
++            return stats;
++        }, map -> map.entrySet().stream().collect(Collectors.groupingBy(entry -> entry.getKey().getType(), Util.toMap())));
++    // SkyHand end - linear stats decode
+     private final Path file;
+     private final Set<Stat<?>> dirty = Sets.newHashSet();
+ 
+     private static <T> Codec<Map<Stat<?>, Integer>> createTypedStatsCodec(final StatType<T> type) {
++        // SkyHand start - linear stats decode
++        return skyhand$createTypedStatsCodec(type, false);
++    }
++
++    private static <T> Codec<Map<Stat<?>, Integer>> skyhand$createTypedStatsCodec(final StatType<T> type, final boolean linear) {
++        // SkyHand end - linear stats decode
+         Codec<T> valueCodec = type.getRegistry().byNameCodec();
+         Codec<Stat<?>> statCodec = valueCodec.flatComapMap(
+             type::get,
+@@ -60,6 +76,11 @@ public class ServerStatsCounter extends StatsCounter {
+                 ? DataResult.success((T)stat.getValue())
+                 : DataResult.error(() -> "Expected type " + type + ", but got " + stat.getType())
+         );
++        // SkyHand start - linear stats decode: DFU's unboundedMap compares each key read with all the previous ones
++        if (linear) {
++            return org.bxteam.divinemc.util.LinearMapCodec.of(statCodec, Codec.INT);
++        }
++        // SkyHand end - linear stats decode
+         return Codec.unboundedMap(statCodec, Codec.INT);
+     }
+ 
+@@ -135,7 +156,7 @@ public class ServerStatsCounter extends StatsCounter {
+         data = DataFixTypes.STATS.updateToCurrentVersion(fixerUpper, data, NbtUtils.getDataVersion(data, 1343));
+         this.stats
+             .putAll(
+-                STATS_CODEC.parse(data.get("stats").orElseEmptyMap())
++                (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.linearStatsDecode ? LINEAR_STATS_CODEC : STATS_CODEC).parse(data.get("stats").orElseEmptyMap()) // SkyHand - linear stats decode
+                     .resultOrPartial(error -> LOGGER.error("Failed to parse statistics for {}: {}", this.file, error))
+                     .orElse(Map.of())
+             );
