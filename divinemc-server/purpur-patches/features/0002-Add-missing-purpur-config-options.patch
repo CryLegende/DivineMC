@@ -25,7 +25,7 @@ index f1f1d449669efddf295bc02dd4da62a625545d7a..ddc92c0bd6552be6acd3ae28d8aab575
          org.bukkit.event.inventory.InventoryType.ENDER_CHEST.setDefaultSize(enderChestSixRows ? 54 : 27);
          enderChestPermissionRows = getBoolean("settings.blocks.ender_chest.use-permissions-for-rows", enderChestPermissionRows);
 diff --git a/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java b/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
-index a7d545f2dfcade6a2449fcdabec2413ef4f2ca73..a76ba7872c1fa76b6ce1f6a9840d7e14785b715d 100644
+index f5e297a13a1bb2b5b97dc8b0049b0e036f826088..6962bf6a6cee459e68360cf2ee0c83319dfe108b 100644
 --- a/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
 +++ b/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
 @@ -936,6 +936,10 @@ public class PurpurWorldConfig {
@@ -95,8 +95,8 @@ index a7d545f2dfcade6a2449fcdabec2413ef4f2ca73..a76ba7872c1fa76b6ce1f6a9840d7e14
 +        // DivineMC end - Add missing purpur config options
      }
  
-     public boolean ghastRidable = false;
-@@ -3036,6 +3062,10 @@ public class PurpurWorldConfig {
+     public boolean frostbiteRidable = false;
+@@ -3063,6 +3089,10 @@ public class PurpurWorldConfig {
      public double snifferMaxHealth = 14.0D;
      public double snifferScale = 1.0D;
      public int snifferBreedingTicks = 6000;
@@ -107,7 +107,7 @@ index a7d545f2dfcade6a2449fcdabec2413ef4f2ca73..a76ba7872c1fa76b6ce1f6a9840d7e14
      private void snifferSettings() {
          snifferRidable = getBoolean("mobs.sniffer.ridable", snifferRidable);
          snifferRidableInWater = getBoolean("mobs.sniffer.ridable-in-water", snifferRidableInWater);
-@@ -3048,6 +3078,10 @@ public class PurpurWorldConfig {
+@@ -3075,6 +3105,10 @@ public class PurpurWorldConfig {
              set("mobs.sniffer.breeding.cooldown-in-ticks", oldValue);
          }
          snifferBreedingTicks = getInt("mobs.sniffer.breeding.cooldown-in-ticks", snifferBreedingTicks);
@@ -118,7 +118,7 @@ index a7d545f2dfcade6a2449fcdabec2413ef4f2ca73..a76ba7872c1fa76b6ce1f6a9840d7e14
      }
  
      public boolean squidRidable = false;
-@@ -3175,10 +3209,20 @@ public class PurpurWorldConfig {
+@@ -3204,10 +3238,20 @@ public class PurpurWorldConfig {
      public boolean tadpoleRidable = false;
      public boolean tadpoleRidableInWater = true;
      public boolean tadpoleControllable = true;
@@ -139,7 +139,7 @@ index a7d545f2dfcade6a2449fcdabec2413ef4f2ca73..a76ba7872c1fa76b6ce1f6a9840d7e14
      }
  
      public boolean traderLlamaRidable = false;
-@@ -3451,12 +3495,22 @@ public class PurpurWorldConfig {
+@@ -3480,12 +3524,22 @@ public class PurpurWorldConfig {
      public boolean wardenControllable = true;
      public boolean wardenCanUseSonicBoom = true;
      public boolean wardenCanRideVehicles = false;

@@ -5,7 +5,7 @@ Subject: [PATCH] SkyHand: Linear stats decode
 
 
 diff --git a/net/minecraft/stats/ServerStatsCounter.java b/net/minecraft/stats/ServerStatsCounter.java
-index 6a518c77056e8a2f17d101e57a3945a5b14fc84b..42ca3215d39c532137ee976a864d206c2a1cdf81 100644
+index 8a7d06230f5abe7e3ff700688d86343ab8bea19d..573b8d16b962cac591b7087740e0db5b7fe6cb31 100644
 --- a/net/minecraft/stats/ServerStatsCounter.java
 +++ b/net/minecraft/stats/ServerStatsCounter.java
 @@ -49,10 +49,26 @@ public class ServerStatsCounter extends StatsCounter {
@@ -23,7 +23,7 @@ index 6a518c77056e8a2f17d101e57a3945a5b14fc84b..42ca3215d39c532137ee976a864d206c
 +        }, map -> map.entrySet().stream().collect(Collectors.groupingBy(entry -> entry.getKey().getType(), Util.toMap())));
 +    // SkyHand end - linear stats decode
      private final Path file;
-     private final Set<Stat<?>> dirty = Sets.newHashSet();
+     private final Set<Stat<?>> dirty = new HashSet<>();
  
      private static <T> Codec<Map<Stat<?>, Integer>> createTypedStatsCodec(final StatType<T> type) {
 +        // SkyHand start - linear stats decode
@@ -47,7 +47,7 @@ index 6a518c77056e8a2f17d101e57a3945a5b14fc84b..42ca3215d39c532137ee976a864d206c
          return Codec.unboundedMap(statCodec, Codec.INT);
      }
  
-@@ -135,7 +156,7 @@ public class ServerStatsCounter extends StatsCounter {
+@@ -134,7 +155,7 @@ public class ServerStatsCounter extends StatsCounter {
          data = DataFixTypes.STATS.updateToCurrentVersion(fixerUpper, data, NbtUtils.getDataVersion(data, 1343));
          this.stats
              .putAll(

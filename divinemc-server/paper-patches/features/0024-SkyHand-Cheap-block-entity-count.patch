@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Cheap block entity count
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
-index 9256277d70dfb61e74dd7f266bd438b3d1398bb8..f3246f1add7d09083fdeee595ee1bbbdc39386ae 100644
+index af13787d1afb3c9b4a88191dbd962581e5823cad..25e43cca408cbcf15576abd1d6bb846a66f8c68a 100644
 --- a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
-@@ -226,6 +226,26 @@ public class CraftWorld extends CraftRegionAccessor implements World {
+@@ -225,6 +225,26 @@ public class CraftWorld extends CraftRegionAccessor implements World {
  
      @Override
      public int getTileEntityCount() {

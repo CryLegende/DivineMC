@@ -5,7 +5,7 @@ Subject: [PATCH] Configurable movement speed for entities
 
 
 diff --git a/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java b/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
-index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791b7add598 100644
+index 6962bf6a6cee459e68360cf2ee0c83319dfe108b..22ec426e168f47e052d0aa121b3bf0e43c2fea8d 100644
 --- a/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
 +++ b/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
 @@ -1541,6 +1541,7 @@ public class PurpurWorldConfig {
@@ -24,7 +24,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      }
  
      public boolean elderGuardianRidable = false;
-@@ -2045,6 +2047,7 @@ public class PurpurWorldConfig {
+@@ -2072,6 +2074,7 @@ public class PurpurWorldConfig {
      public boolean huskTakeDamageFromWater = false;
      public boolean huskAlwaysDropExp = false;
      public Boolean huskCanPickUpLoot = null;
@@ -32,7 +32,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      private void huskSettings() {
          huskRidable = getBoolean("mobs.husk.ridable", huskRidable);
          huskRidableInWater = getBoolean("mobs.husk.ridable-in-water", huskRidableInWater);
-@@ -2063,6 +2066,7 @@ public class PurpurWorldConfig {
+@@ -2090,6 +2093,7 @@ public class PurpurWorldConfig {
          huskTakeDamageFromWater = getBoolean("mobs.husk.takes-damage-from-water", huskTakeDamageFromWater);
          huskAlwaysDropExp = getBoolean("mobs.husk.always-drop-exp", huskAlwaysDropExp);
          huskCanPickUpLoot = getBooleanOrDefault("mobs.husk.can-pick-up-loot", huskCanPickUpLoot);
@@ -40,7 +40,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      }
  
      public boolean illusionerRidable = false;
-@@ -3685,6 +3689,7 @@ public class PurpurWorldConfig {
+@@ -3714,6 +3718,7 @@ public class PurpurWorldConfig {
      public boolean zombieTakeDamageFromWater = false;
      public boolean zombieAlwaysDropExp = false;
      public Boolean zombieCanPickUpLoot = null;
@@ -48,7 +48,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      private void zombieSettings() {
          zombieRidable = getBoolean("mobs.zombie.ridable", zombieRidable);
          zombieRidableInWater = getBoolean("mobs.zombie.ridable-in-water", zombieRidableInWater);
-@@ -3710,6 +3715,7 @@ public class PurpurWorldConfig {
+@@ -3739,6 +3744,7 @@ public class PurpurWorldConfig {
          zombieTakeDamageFromWater = getBoolean("mobs.zombie.takes-damage-from-water", zombieTakeDamageFromWater);
          zombieAlwaysDropExp = getBoolean("mobs.zombie.always-drop-exp", zombieAlwaysDropExp);
          zombieCanPickUpLoot = getBooleanOrDefault("mobs.zombie.can-pick-up-loot", zombieCanPickUpLoot);
@@ -56,7 +56,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      }
  
      public boolean zombieHorseRidable = false;
-@@ -3775,6 +3781,7 @@ public class PurpurWorldConfig {
+@@ -3804,6 +3810,7 @@ public class PurpurWorldConfig {
      public boolean zombieVillagerCureEnabled = true;
      public boolean zombieVillagerAlwaysDropExp = false;
      public Boolean zombieVillagerCanPickUpLoot = null;
@@ -64,7 +64,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      private void zombieVillagerSettings() {
          zombieVillagerRidable = getBoolean("mobs.zombie_villager.ridable", zombieVillagerRidable);
          zombieVillagerRidableInWater = getBoolean("mobs.zombie_villager.ridable-in-water", zombieVillagerRidableInWater);
-@@ -3796,6 +3803,7 @@ public class PurpurWorldConfig {
+@@ -3825,6 +3832,7 @@ public class PurpurWorldConfig {
          zombieVillagerCureEnabled = getBoolean("mobs.zombie_villager.cure.enabled", zombieVillagerCureEnabled);
          zombieVillagerAlwaysDropExp = getBoolean("mobs.zombie_villager.always-drop-exp", zombieVillagerAlwaysDropExp);
          zombieVillagerCanPickUpLoot = getBooleanOrDefault("mobs.zombie_villager.can-pick-up-loot", zombieVillagerCanPickUpLoot);
@@ -72,7 +72,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      }
  
      public boolean zombifiedPiglinRidable = false;
-@@ -3811,6 +3819,7 @@ public class PurpurWorldConfig {
+@@ -3840,6 +3848,7 @@ public class PurpurWorldConfig {
      public boolean zombifiedPiglinTakeDamageFromWater = false;
      public boolean zombifiedPiglinAlwaysDropExp = false;
      public Boolean zombifiedPiglinCanPickUpLoot = null;
@@ -80,7 +80,7 @@ index a76ba7872c1fa76b6ce1f6a9840d7e14785b715d..b1308929622c6d978009b4bbb460e791
      private void zombifiedPiglinSettings() {
          zombifiedPiglinRidable = getBoolean("mobs.zombified_piglin.ridable", zombifiedPiglinRidable);
          zombifiedPiglinRidableInWater = getBoolean("mobs.zombified_piglin.ridable-in-water", zombifiedPiglinRidableInWater);
-@@ -3833,6 +3842,7 @@ public class PurpurWorldConfig {
+@@ -3862,6 +3871,7 @@ public class PurpurWorldConfig {
          zombifiedPiglinTakeDamageFromWater = getBoolean("mobs.zombified_piglin.takes-damage-from-water", zombifiedPiglinTakeDamageFromWater);
          zombifiedPiglinAlwaysDropExp = getBoolean("mobs.zombified_piglin.always-drop-exp", zombifiedPiglinAlwaysDropExp);
          zombifiedPiglinCanPickUpLoot = getBooleanOrDefault("mobs.zombified_piglin.can-pick-up-loot", zombifiedPiglinCanPickUpLoot);
