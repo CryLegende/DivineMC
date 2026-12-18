@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Fri, 18 Dec 2026 00:56:59 +0100
+Subject: [PATCH] SkyHand: Keep long tooltip lines
+
+
+diff --git a/net/minecraft/core/component/DataComponentPatch.java b/net/minecraft/core/component/DataComponentPatch.java
+index 99668e7ac52fa079d7a475ff3fc3b63c566b2d63..1f6ff8d35fbae892950829423ae697e5629f77d1 100644
+--- a/net/minecraft/core/component/DataComponentPatch.java
++++ b/net/minecraft/core/component/DataComponentPatch.java
+@@ -32,7 +32,8 @@ public final class DataComponentPatch {
+             }
+ 
+             return new DataComponentPatch(map);
+-        }, patch -> {
++        }, serverPatch -> {
++            final DataComponentPatch patch = org.bxteam.divinemc.util.LongTooltipLines.toClientIfNetworkEncode(serverPatch); // SkyHand - Keep long tooltip lines
+             Reference2ObjectMap<DataComponentPatch.PatchKey, Object> map = new Reference2ObjectArrayMap<>(patch.map.size());
+ 
+             for (Entry<DataComponentType<?>, Object> entry : Reference2ObjectMaps.fastIterable(patch.map)) {
+@@ -87,11 +88,12 @@ public final class DataComponentPatch {
+                     map.put(type, Removed.INSTANCE);
+                 }
+ 
+-                return new DataComponentPatch(map);
++                return org.bxteam.divinemc.util.LongTooltipLines.fromClient(new DataComponentPatch(map)); // SkyHand - Keep long tooltip lines
+             }
+ 
+             @Override
+-            public void encode(final RegistryFriendlyByteBuf output, final DataComponentPatch patch) {
++            public void encode(final RegistryFriendlyByteBuf output, final DataComponentPatch serverPatch) { // SkyHand - Keep long tooltip lines
++                final DataComponentPatch patch = org.bxteam.divinemc.util.LongTooltipLines.toClient(serverPatch); // SkyHand - Keep long tooltip lines
+                 if (patch.isEmpty()) {
+                     output.writeVarInt(0);
+                     output.writeVarInt(0);
+diff --git a/net/minecraft/network/HashedPatchMap.java b/net/minecraft/network/HashedPatchMap.java
+index db5ffefd3faaa49136746a90801f4d71cca108a0..ab3b906b6265eed2fd8063b17cf3fd8bc1898018 100644
+--- a/net/minecraft/network/HashedPatchMap.java
++++ b/net/minecraft/network/HashedPatchMap.java
+@@ -30,7 +30,7 @@ public record HashedPatchMap(Map<DataComponentType<?>, Integer> addedComponents,
+     }
+ 
+     public boolean matches(final DataComponentPatch patch, final HashedPatchMap.HashGenerator hasher) {
+-        DataComponentPatch.SplitResult split = patch.split();
++        DataComponentPatch.SplitResult split = org.bxteam.divinemc.util.LongTooltipLines.toClient(patch).split(); // SkyHand - Keep long tooltip lines
+         if (!split.removed().equals(this.removedComponents)) {
+             return false;
+         }
+diff --git a/net/minecraft/network/codec/ByteBufCodecs.java b/net/minecraft/network/codec/ByteBufCodecs.java
+index 61ba0cab8f7228905f4c6d195b33287dbfb2c2d0..a66bc830f8640f0b7078c6e5e32d5c2f701b98bd 100644
+--- a/net/minecraft/network/codec/ByteBufCodecs.java
++++ b/net/minecraft/network/codec/ByteBufCodecs.java
+@@ -461,7 +461,15 @@ public interface ByteBufCodecs {
+             @Override
+             public void encode(final RegistryFriendlyByteBuf output, final T value) {
+                 RegistryOps<Tag> ops = new io.papermc.paper.adventure.LocaleAwareOps.Registry<>(NbtOps.INSTANCE, output.registries(), output.adventure$locale); // Paper - adventure
+-                Tag tag = codec.encodeStart(ops, value).getOrThrow(msg -> new EncoderException("Failed to encode: " + msg + " " + value));
++                // SkyHand - Keep long tooltip lines start
++                final Tag tag;
++                org.bxteam.divinemc.util.LongTooltipLines.beginNetworkEncode();
++                try {
++                    tag = codec.encodeStart(ops, value).getOrThrow(msg -> new EncoderException("Failed to encode: " + msg + " " + value));
++                } finally {
++                    org.bxteam.divinemc.util.LongTooltipLines.endNetworkEncode();
++                }
++                // SkyHand - Keep long tooltip lines end
+                 tagCodec.encode(output, tag);
+             }
+         };

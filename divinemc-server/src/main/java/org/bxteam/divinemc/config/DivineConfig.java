@@ -1117,12 +1117,24 @@ public class DivineConfig {
         public static int actionBarCourtesyRepeatWindowMs = 4000;
         public static boolean actionBarCourtesyDebug = false;
 
+        // SkyHand: keep long tooltip lines
+        public static boolean keepLongTooltipLines = true;
+
         public static void load() {
             secureSeed();
             lagCompensation();
             sentrySettings();
             oldFeatures();
             actionBarCourtesy();
+            keepLongTooltipLines();
+        }
+
+        private static void keepLongTooltipLines() {
+            keepLongTooltipLines = getBoolean(ConfigCategory.MISC.key("keep-long-tooltip-lines"), keepLongTooltipLines,
+                "Since 26.4 the client wraps every tooltip line wider than 170 pixels.",
+                "Items with a custom name, an item name or a lore are shown to players with split_lines false,",
+                "in inventories, chat hovers and dialogs, so names and lores keep the layout they were written with.",
+                "Only what is sent to players changes: saved items are untouched.");
         }
 
         private static void actionBarCourtesy() {
