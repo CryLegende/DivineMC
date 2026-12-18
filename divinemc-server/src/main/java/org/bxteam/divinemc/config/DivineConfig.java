@@ -715,6 +715,7 @@ public class DivineConfig {
         public static boolean asyncPlayerDataWrites = true;
         public static boolean leanPlayerSaves = true; // SkyHand - lean player saves
         public static boolean inventoryCriteriaIndex = true; // SkyHand - inventory change criteria indexed by item
+        public static boolean cheapBlockEntityCount = true; // SkyHand - cheap block entity count
         public static boolean clockSpeedSync = true;
         public static int clockSpeedSyncOldClientResyncTicks = 4;
 
@@ -911,6 +912,13 @@ public class DivineConfig {
                 "When enabled, a change in a player's inventory (pickup, click, a menu opening) only tests the advancement criteria",
                 "that can match the changed item (inventory_changed criteria naming it, or looking at the whole inventory), instead",
                 "of every unfinished one, such as the hundreds of recipe unlocks. Same advancements and recipes are granted.");
+
+            // SkyHand start - cheap block entity count
+            cheapBlockEntityCount = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.cheap-block-entity-count.enabled"), cheapBlockEntityCount,
+                "When enabled, World#getTileEntityCount (asked every minute by the bundled spark for its world statistics) adds up",
+                "the block entities of the world's ticking chunks directly, instead of copying the list of every chunk holder of the",
+                "world (ticking or not) first. Same count.");
+            // SkyHand end - cheap block entity count
 
             clockSpeedSync = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.clock-speed-sync.enabled"), clockSpeedSync,
                 "When enabled, players get the speed of the world clocks (purpur daylight-cycle-ticks) and their client runs them,",
