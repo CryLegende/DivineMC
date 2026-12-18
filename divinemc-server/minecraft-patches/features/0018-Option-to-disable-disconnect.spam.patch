@@ -17,7 +17,7 @@ index 5505186fa512d2823432a0a80daa6b4c708d0e03..1febb9b2683b59f75b98b4b35c92b384
                          this.player.connection.disconnect(net.minecraft.network.chat.Component.translatable("disconnect.spam"), org.bukkit.event.player.PlayerKickEvent.Cause.SPAM);
                          return;
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 3eb59a94373166b88552eccf6b208efba7bd562a..3b894b3f2fc2d1d570e33ce92a61635d3bf32c0f 100644
+index a5e5009e4df49e7c8a028080c03e9c2eb31e94e6..24abf12c2f074ad5e66b35ee038fe5087efb7a2b 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -890,7 +890,7 @@ public class ServerGamePacketListenerImpl
@@ -46,7 +46,7 @@ index 3eb59a94373166b88552eccf6b208efba7bd562a..3b894b3f2fc2d1d570e33ce92a61635d
                  && parse.parseResults.getExceptions().values().stream().anyMatch(e -> e instanceof io.papermc.paper.brigadier.TagParseCommandSyntaxException)) {
                  this.player.connection.disconnect(Component.translatable("disconnect.spam"), org.bukkit.event.player.PlayerKickEvent.Cause.SPAM);
                  return;
-@@ -2797,6 +2798,7 @@ public class ServerGamePacketListenerImpl
+@@ -2792,6 +2793,7 @@ public class ServerGamePacketListenerImpl
          // throttler.increment();
          if (!throttler.isIncrementAndUnderThreshold()
          // CraftBukkit end - replaced with thread safe throttle
@@ -54,7 +54,7 @@ index 3eb59a94373166b88552eccf6b208efba7bd562a..3b894b3f2fc2d1d570e33ce92a61635d
              && !this.server.getPlayerList().isOp(this.player.nameAndId())
              && !this.server.isSingleplayerOwner(this.player.nameAndId())) {
              this.disconnectAsync(Component.translatable("disconnect.spam"), org.bukkit.event.player.PlayerKickEvent.Cause.SPAM); // Paper - kick event cause & add proper async disconnect
-@@ -3547,7 +3549,7 @@ public class ServerGamePacketListenerImpl
+@@ -3542,7 +3544,7 @@ public class ServerGamePacketListenerImpl
      public void handlePlaceRecipe(final ServerboundPlaceRecipePacket packet) {
          // Paper start - auto recipe limit
          if (!org.bukkit.Bukkit.isPrimaryThread()) {

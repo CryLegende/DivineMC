@@ -9,7 +9,7 @@ Original project: https://github.com/pufferfish-gg/Pufferfish
 This patch reduces the main-thread impact of mob spawning by moving spawning work to other threads
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index ae17f69dc90a953abd647942b601e9ef52bcce2b..c68e389307ae8c6acb6b71f53141598cf52368ca 100644
+index 377c6964161f0e66fc7eb563e5262644b71e6e7b..67ed7dd4c179e4954d18df3daf6d914f27bc79a5 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -338,6 +338,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
@@ -21,10 +21,10 @@ index ae17f69dc90a953abd647942b601e9ef52bcce2b..c68e389307ae8c6acb6b71f53141598c
      public final ca.spottedleaf.common.time.TickData tickTimes1s  = new ca.spottedleaf.common.time.TickData(java.util.concurrent.TimeUnit.SECONDS.toNanos(1L));
      public final ca.spottedleaf.common.time.TickData tickTimes5s  = new ca.spottedleaf.common.time.TickData(java.util.concurrent.TimeUnit.SECONDS.toNanos(5L));
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index 1526ef071c207492a19cbbe734126aa3f6e5c597..9bd10fd1cda9744a5890d5845b6e14105ef90bd6 100644
+index 8c27572405f1b57aa07af871f38a16b424c2bd95..62d83d46d3b46d57ee4e0654f5ee6b2f0c5fa864 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -431,7 +431,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -433,7 +433,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
  
          org.purpurmc.purpur.task.BossBarTask.startAll(); // Purpur - Implement TPSBar
          if (org.purpurmc.purpur.PurpurConfig.beeCountPayload) org.purpurmc.purpur.task.BeehiveTask.instance().register(); // Purpur - Give bee counts in beehives to Purpur clients

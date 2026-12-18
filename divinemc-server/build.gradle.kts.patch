@@ -7,7 +7,7 @@
 +val bxTeamMavenPublicUrl = "https://repo.bxteam.org/snapshots/"
  
  dependencies {
-     mache("io.papermc:mache:26.4-rc-2+build.1")
+     mache("io.papermc:mache:26.4+build.1")
 @@ -27,6 +_,7 @@
  
      // Purpur start - Rebrand
@@ -16,13 +16,13 @@
          upstream.patchDir("paperServer") {
              upstreamPath = "paper-server"
              excludes = setOf("src/minecraft", "patches", "build.gradle.kts")
-@@ -34,9 +_,27 @@
+@@ -34,8 +_,26 @@
              outputDir = rootDirectory.dir("paper-server")
          }
      }
 -    activeFork = purpur
      // Purpur end - Rebrand
- 
++
 +    // DivineMC start - Rebrand
 +    val divinemc = forks.register("divinemc") {
 +        forks = purpur
@@ -41,10 +41,9 @@
 +
 +    activeFork = divinemc
 +    // DivineMC end - Rebrand
-+
+ 
      /*updatingMinecraft { // Purpur start - Rebrand - we don't need this
      //    oldPaperCommit = "26e0e6344fe7625e70cdf32b89e7aea11d6fb3b2"
-     }*/ // Purpur end - Rebrand - we don't need this
 @@ -54,6 +_,7 @@
      libraryRepositories.addAll(
          "https://repo.maven.apache.org/maven2/",
@@ -53,27 +52,7 @@
      )
  }
  
-@@ -114,10 +_,19 @@
-     main {
-         java { srcDir("../paper-server/src/main/java") }
-         resources { srcDir("../paper-server/src/main/resources") }
-+        // DivineMC start - Rebrand
-+        java { srcDir("../purpur-server/src/main/java") }
-+        resources { srcDir("../purpur-server/src/main/resources") }
-+        // DivineMC end - Rebrand
-     }
-     test {
-         java { srcDir("../paper-server/src/test/java") }
-         resources { srcDir("../paper-server/src/test/resources") }
-+        // DivineMC start - Rebrand
-+        java { srcDir("../purpur-server/src/test/java") }
-+        resources { srcDir("../purpur-server/src/test/resources") }
-+        // DivineMC end - Rebrand
-+        java { srcDir("src/test/java") } // DivineMC - Include own tests dir
-     }
- }
- val log4jPlugins = sourceSets.create("log4jPlugins") {
-@@ -146,7 +_,19 @@
+@@ -134,7 +_,19 @@
  }
  
  dependencies {
@@ -94,7 +73,7 @@
      implementation(platform("ca.spottedleaf.leafpile:bom:1.3.3"))
      implementation("ca.spottedleaf.leafpile:common")
      implementation("ca.spottedleaf.leafpile:concurrentutil")
-@@ -182,7 +_,12 @@
+@@ -173,7 +_,12 @@
      // Deps that were previously in the API but have now been moved here for backwards compat, eventually to be removed
      runtimeOnly("commons-lang:commons-lang:2.6")
      runtimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
@@ -108,7 +87,7 @@
      runtimeOnly("com.lmax:disruptor:3.4.4")
      implementation("com.googlecode.json-simple:json-simple:1.1.1") { // change to runtimeOnly once Timings is removed
          isTransitive = false // includes junit
-@@ -202,8 +_,18 @@
+@@ -193,8 +_,18 @@
      implementation("me.lucko:spark-api:0.1-20240720.200737-2")
      implementation("me.lucko:spark-paper:1.10.191")
  
@@ -129,7 +108,7 @@
  
  tasks.jar {
      manifest {
-@@ -215,20 +_,22 @@
+@@ -206,20 +_,22 @@
          val implementationVersion = "$mcVersion-${build ?: "DEV"}-$gitHash"
          val date = git.exec(providers, "show", "-s", "--format=%ci", gitHash).get().trim()
          val gitBranch = git.exec(providers, "rev-parse", "--abbrev-ref", "HEAD").get().trim()
@@ -157,3 +136,23 @@
          )
          for (tld in setOf("net", "com", "org")) {
              attributes("$tld/bukkit", "Sealed" to true)
+@@ -232,10 +_,19 @@
+     main {
+         java { srcDir("../paper-server/src/main/java") }
+         resources { srcDir("../paper-server/src/main/resources") }
++        // DivineMC start - Rebrand
++        java { srcDir("../purpur-server/src/main/java") }
++        resources { srcDir("../purpur-server/src/main/resources") }
++        // DivineMC end - Rebrand
+     }
+     test {
+         java { srcDir("../paper-server/src/test/java") }
+         resources { srcDir("../paper-server/src/test/resources") }
++        // DivineMC start - Rebrand
++        java { srcDir("../purpur-server/src/test/java") }
++        resources { srcDir("../purpur-server/src/test/resources") }
++        // DivineMC end - Rebrand
++        java { srcDir("src/test/java") } // DivineMC - Include own tests dir
+     }
+ }
+ // Purpur end - Rebrand

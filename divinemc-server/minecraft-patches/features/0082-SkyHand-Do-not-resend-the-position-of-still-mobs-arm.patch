@@ -6,7 +6,7 @@ Subject: [PATCH] SkyHand: Do not resend the position of still mobs, armor
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index 8efd9ca38cdb05a2d9028cc054f48140e0bb5fc7..aaf833c2af426f3a9940dabd030fa0121b0e84b8 100644
+index e71e5b7c875cf39ecf87afbc3720c8c78abfa77e..34a4b37a4715f26860772a501a1eaa058e1e1526 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -74,6 +74,7 @@ public class ServerEntity {
@@ -17,7 +17,7 @@ index 8efd9ca38cdb05a2d9028cc054f48140e0bb5fc7..aaf833c2af426f3a9940dabd030fa012
      private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
      private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
      // Paper start - Rework map holder tracking
-@@ -206,9 +207,10 @@ public class ServerEntity {
+@@ -208,9 +209,10 @@ public class ServerEntity {
                      // SkyHand start - Do not resend the position of a still entity the client cannot move
                      // The forced resend every 60 ticks is a zero delta here, which only matters to entities the client moves
                      // itself. Displays, interactions and marker or no-gravity armor stands only move when the server moves them.
@@ -30,7 +30,7 @@ index 8efd9ca38cdb05a2d9028cc054f48140e0bb5fc7..aaf833c2af426f3a9940dabd030fa012
                          shouldSendPosition = false;
                      }
                      // SkyHand end - Do not resend the position of a still entity the client cannot move
-@@ -226,6 +228,17 @@ public class ServerEntity {
+@@ -228,6 +230,17 @@ public class ServerEntity {
                          }
                      } else
                      // SkyHand end - Do not resend the position of a still vehicle
@@ -48,7 +48,7 @@ index 8efd9ca38cdb05a2d9028cc054f48140e0bb5fc7..aaf833c2af426f3a9940dabd030fa012
                      packet = this.createMovePacket(position, yRotn, xRotn, shouldSendPosition, shouldSendRotation);
                  }
  
-@@ -256,6 +269,7 @@ public class ServerEntity {
+@@ -258,6 +271,7 @@ public class ServerEntity {
  
                  if (packet != null) {
                      this.synchronizer.sendToTrackingPlayers(packet);
@@ -56,7 +56,7 @@ index 8efd9ca38cdb05a2d9028cc054f48140e0bb5fc7..aaf833c2af426f3a9940dabd030fa012
                      this.sendDirtyEntityData();
                      if (packet.hasPosition()) {
                          this.positionCodec.setBase(currentPosition);
-@@ -337,12 +351,20 @@ public class ServerEntity {
+@@ -339,12 +353,20 @@ public class ServerEntity {
      // SkyHand start - Do not resend the position of a still entity the client cannot move
      private boolean skyhand$clientCannotMove(final PositionPath position, final Vec3 currentPosition) {
          final Entity entity = this.entity;

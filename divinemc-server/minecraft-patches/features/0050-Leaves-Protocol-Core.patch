@@ -35,7 +35,7 @@ index 8afe7b31af649999d8848912a9edff1e10d4d3b7..33f8def8c27c095004cbfd12ea1e2f94
          };
      }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 4ceb12e187861064af62adcac63c8eb6ee5905d8..6343fad4113f85f2aec6b655375e6cf05f3b7fce 100644
+index 3543b33e13f978c2a4222aed4649b9e0a9838a74..0826b39062a3799c11bed087aebc18c6cabcbb25 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -1946,6 +1946,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
@@ -94,7 +94,7 @@ index 74f9202f1129736f37e78e671aa4cb85d7631e44..def47cf31e50f7c1c64524365df6d191
              bridge.removeChannel(channel);
          }
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index ee704b9a97a982cdbdc9190f0886e60ec4d4903f..f1ae70e94230c4578a79f1adca3b2dd2258481c5 100644
+index d3f7cab957af45f588de36018d5db554847da7f9..c48ba4c1f65ca7c9835fca4fd47d8e6bb1d63b07 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -255,6 +255,8 @@ public abstract class PlayerList {
@@ -114,7 +114,7 @@ index ee704b9a97a982cdbdc9190f0886e60ec4d4903f..f1ae70e94230c4578a79f1adca3b2dd2
          // Paper end - Fix kick event leave message not being sent
          org.purpurmc.purpur.task.BossBarTask.removeFromAll(player.getBukkitEntity()); // Purpur - Implement TPSBar
          ServerLevel level = player.level();
-@@ -1358,5 +1361,6 @@ public abstract class PlayerList {
+@@ -1359,5 +1362,6 @@ public abstract class PlayerList {
              player.connection.send(recipes);
              player.getRecipeBook().sendInitialRecipeBook(player);
          }

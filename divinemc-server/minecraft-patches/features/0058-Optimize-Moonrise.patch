@@ -5,7 +5,7 @@ Subject: [PATCH] Optimize Moonrise
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index fff7a796a61542213bdaa417d44e25cd05f7e774..08eaf67cd926a15c8c5ba90ab27e97c051784dbd 100644
+index 68b8f9130c621ae1bd08e143c80d9122bf6967ad..e47efefa78b1e0ba28df644a5ad3e66b72cdeb0a 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 @@ -59,71 +59,90 @@ public final class NearbyPlayers {
@@ -337,10 +337,10 @@ index b0d2990cc2946fd175a2726b2dd8b8218be4be53..7dfc6a704da05a062c641065d0d3e25e
          boolean ret = false;
  
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
-index 1dc745d058d605dde0d10dea82c31b3303d670be..78a4f465beb82a5434920e3ccb4255ad12ff800d 100644
+index fbd881c0c96c940223614c7e07847555ab7b63f7..8fe064b66f7b0aaea6280e9948f0ae7b863abf48 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
-@@ -646,12 +646,20 @@ public final class NewChunkHolder {
+@@ -651,12 +651,20 @@ public final class NewChunkHolder {
      }
  
      public final ChunkHolder vanillaChunkHolder;
@@ -361,7 +361,7 @@ index 1dc745d058d605dde0d10dea82c31b3303d670be..78a4f465beb82a5434920e3ccb4255ad
          this.vanillaChunkHolder = new ChunkHolder(
                  new ChunkPos(chunkX, chunkZ), ChunkHolderManager.MAX_TICKET_LEVEL, world,
                  world.getLightEngine(), null, world.getChunkSource().chunkMap
-@@ -792,9 +800,11 @@ public final class NewChunkHolder {
+@@ -797,9 +805,11 @@ public final class NewChunkHolder {
  
      // note: these are completed with null to indicate that no write occurred
      // they are also completed with null to indicate a null write occurred
@@ -376,7 +376,7 @@ index 1dc745d058d605dde0d10dea82c31b3303d670be..78a4f465beb82a5434920e3ccb4255ad
  
      public static final record UnloadTask(CallbackCompletable<CompoundTag> completable, PrioritisedExecutor.PrioritisedTask task,
                                            LazyRunnable toRun) {}
-@@ -1168,12 +1178,19 @@ public final class NewChunkHolder {
+@@ -1173,12 +1183,19 @@ public final class NewChunkHolder {
              for (int dz = -NEIGHBOUR_RADIUS; dz <= NEIGHBOUR_RADIUS; ++dz) {
                  for (int dx = -NEIGHBOUR_RADIUS; dx <= NEIGHBOUR_RADIUS; ++dx) {
                      final NewChunkHolder holder = (dx | dz) == 0 ? this : this.scheduler.chunkHolderManager.getChunkHolder(dx + this.chunkX, dz + this.chunkZ);
@@ -397,7 +397,7 @@ index 1dc745d058d605dde0d10dea82c31b3303d670be..78a4f465beb82a5434920e3ccb4255ad
                              changedFullStatus.add(holder);
                          }
                      }
-@@ -1192,6 +1209,19 @@ public final class NewChunkHolder {
+@@ -1197,6 +1214,19 @@ public final class NewChunkHolder {
  
      private void updateCurrentState(final FullChunkStatus to) {
          this.currentFullChunkStatus = to;
@@ -417,7 +417,7 @@ index 1dc745d058d605dde0d10dea82c31b3303d670be..78a4f465beb82a5434920e3ccb4255ad
      }
  
      // only to be called on the main thread, no locks need to be held
-@@ -1332,7 +1362,7 @@ public final class NewChunkHolder {
+@@ -1337,7 +1367,7 @@ public final class NewChunkHolder {
          return this.requestedGenStatus;
      }
  
@@ -426,7 +426,7 @@ index 1dc745d058d605dde0d10dea82c31b3303d670be..78a4f465beb82a5434920e3ccb4255ad
  
      void addStatusConsumer(final ChunkStatus status, final Consumer<ChunkAccess> consumer) {
          this.statusWaiters.computeIfAbsent(status, (final ChunkStatus keyInMap) -> {
-@@ -1367,7 +1397,7 @@ public final class NewChunkHolder {
+@@ -1372,7 +1402,7 @@ public final class NewChunkHolder {
          }, Priority.HIGHEST);
      }
  
@@ -498,7 +498,7 @@ index 33ebe40a0f806a8cacce66de548465beadc489e7..d2ac5bb3d6cdcd9c585d80b695b61850
      }
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 4faefe47291746b285039f0b8eb97454ab8c44f5..6742b488176fb1ed1e761c028c14129660332f57 100644
+index 7677f318eb76bda7daa830df85118ee7a54a92f6..4bd6bdcb894e7b27fb93858b06e405f15b029653 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -197,6 +197,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet

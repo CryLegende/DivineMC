@@ -111,7 +111,7 @@ index 061e318953312ca8241d91ee10c56bf11cbabb73..a2af64099fbfe217f1c42b93f579c8d1
              // DivineMC start - Parallel world ticking
              treeType = net.minecraft.world.level.block.SaplingBlock.getTreeTypeTL();
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index ced25a9cd256efe1fab8601eea37ed9f2c99f9fc..4ceb12e187861064af62adcac63c8eb6ee5905d8 100644
+index 91e667b2984c092670e8710ba5a2ac05dfe9c70a..3543b33e13f978c2a4222aed4649b9e0a9838a74 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -467,6 +467,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
@@ -124,7 +124,7 @@ index ced25a9cd256efe1fab8601eea37ed9f2c99f9fc..4ceb12e187861064af62adcac63c8eb6
              boolean executed = false;
              for (final ServerLevel world : this.getAllLevels()) {
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index c7838a0788b3ffeca7714364aa3498aae794f5ee..2c02fbd55c67fee6e759666757b62efc459f66cc 100644
+index 58c0f44bc195b5ae49015fffb5c92fc04369fe25..bf419c785ac2e4ae092c9a65db14bc1ef24c3b93 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -738,25 +738,28 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -186,7 +186,7 @@ index c7838a0788b3ffeca7714364aa3498aae794f5ee..2c02fbd55c67fee6e759666757b62efc
  
          return false;
      }
-@@ -1076,11 +1083,18 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1076,7 +1083,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  if (tracker == null) {
                      continue;
                  }
@@ -197,6 +197,15 @@ index c7838a0788b3ffeca7714364aa3498aae794f5ee..2c02fbd55c67fee6e759666757b62efc
 +                    continue;
 +                }
 +                ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(chunkData.nearbyPlayers);
++                // DivineMC end - Regionized Chunk Ticking
+             }
+         } finally {
+             this.iteratingTrackerEntities = false;
+@@ -1094,10 +1107,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 if (tracker == null) {
+                     continue;
+                 }
++                // DivineMC start - Regionized Chunk Ticking
 +                final FullChunkStatus chunkStatus = ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkStatus();
                  if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$hasPlayers()
 -                    || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkStatus().isOrAfter(FullChunkStatus.ENTITY_TICKING)) {
@@ -390,7 +399,7 @@ index e050aad3981996f84e40faf7950f643e0dd47606..33ebe40a0f806a8cacce66de548465be
      }
  }
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 96a92d0a2514e1c18844d62419d01abea2373e62..956f231e9353cfb4aaf766fad206a1d3e767d9c3 100644
+index c54841238471aad997c00653de055430d9b78777..7a664289d0c9e088bb7a844407755e28537c2efa 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -209,8 +209,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -792,7 +801,7 @@ index 96a92d0a2514e1c18844d62419d01abea2373e62..956f231e9353cfb4aaf766fad206a1d3
                      DevUtil.logAndPauseIfInIde(
                          "onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration")
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index a2a169332d1b04ca652aa3db0a3610b2c0659534..c6f66faf8b650e093c93f220bc1697dcfda530bb 100644
+index 4339f321df3cc191c972126d2b2e3587954c6a8a..5a336902884a5234eead7b355b7786d4d93c23ef 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -454,6 +454,11 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
@@ -907,10 +916,10 @@ index 3342bf3f8d0ed7b23d573f21b9e337353afc04b5..d505384cba2ef55b75c5f4af1a34ccce
          for (ServerPlayer player : this.players) {
              this.createConnection(player, waypoint);
 diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
-index aa85950d67dd52b7a25d3fc74d082cf7a3bb6c44..0252aec5daae9df17fcdac824034a6e3b40dfe93 100644
+index dc3077be82214cc2cbee90c9ee24474176bafd00..76a6e91643d02467fe8f1251000789173edfb9cd 100644
 --- a/net/minecraft/world/item/ItemStack.java
 +++ b/net/minecraft/world/item/ItemStack.java
-@@ -387,8 +387,8 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+@@ -387,11 +387,11 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
              boolean isBonemeal = usedItem == Items.BONE_MEAL;
  
              if (!(usedItem instanceof BucketItem)) {
@@ -919,9 +928,14 @@ index aa85950d67dd52b7a25d3fc74d082cf7a3bb6c44..0252aec5daae9df17fcdac824034a6e3
 +                level.captureBlockStates.set(true); // DivineMC - Regionized Chunk Ticking - thread-safe block capture
 +                level.captureTreeGeneration.set(isBonemeal); // DivineMC - Regionized Chunk Ticking - thread-safe block capture
              }
+-            List<net.minecraft.world.entity.item.ItemEntity> previousCapturedDrops = level.captureDrops; // Paper - Don't leak drops of reverted block changes
+-            level.captureDrops = new java.util.ArrayList<>(); // Paper - Don't leak drops of reverted block changes
++            List<net.minecraft.world.entity.item.ItemEntity> previousCapturedDrops = level.captureDrops.get(); // Paper - Don't leak drops of reverted block changes // DivineMC - Regionized Chunk Ticking - thread-safe block capture
++            level.captureDrops.set(new java.util.ArrayList<>()); // Paper - Don't leak drops of reverted block changes // DivineMC - Regionized Chunk Ticking - thread-safe block capture
  
              List<org.bukkit.craftbukkit.block.CraftBlockState> capturedBlockStates;
-@@ -398,14 +398,16 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
+             List<net.minecraft.world.level.block.entity.BlockEntity> capturedBlockEntities;
+@@ -401,18 +401,20 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
              try {
                  result = usedItem.useOn(context);
              } finally {
@@ -930,6 +944,12 @@ index aa85950d67dd52b7a25d3fc74d082cf7a3bb6c44..0252aec5daae9df17fcdac824034a6e3
 +                // DivineMC start - Regionized Chunk Ticking - thread-safe block capture
 +                level.captureBlockStates.set(false);
 +                level.captureTreeGeneration.set(false);
+                 // Paper start - Don't leak drops of reverted block changes
+-                capturedDrops = level.captureDrops;
+-                level.captureDrops = previousCapturedDrops;
++                capturedDrops = level.captureDrops.get();
++                level.captureDrops.set(previousCapturedDrops);
+                 // Paper end - Don't leak drops of reverted block changes
  
 -                capturedBlockStates = new java.util.ArrayList<>(level.capturedBlockStates.values());
 -                level.capturedBlockStates.clear();

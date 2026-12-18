@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Idle ghosts
 
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index ecbc355ce90c8735579c6821212db89209b56978..2c226735fc480195e29989b736a13ef035f66c2c 100644
+index 9552ed6f66b1bd7fa35dd146e6c2ecd5d3924b20..419b02002a261de8e4cec8414cf6909aa44982a7 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1525,6 +1525,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1561,6 +1561,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x(), this.entity.chunkPosition().z());
              // Paper end - Configurable entity tracking range by Y
              visibleToPlayer = visibleToPlayer && !org.bxteam.divinemc.culling.EntityCullingManager.isCulled(player, this.entity); // DivineMC - Raytrace Entity Culling
@@ -17,7 +17,7 @@ index ecbc355ce90c8735579c6821212db89209b56978..2c226735fc480195e29989b736a13ef0
              if (visibleToPlayer && !player.getBukkitEntity().canSeeChunkMapUpdatePlayer(this.entity.getBukkitEntity())) { // Paper - only consider hits // DivineMC - SparklyPaper: Optimize "canSee" checks
                  visibleToPlayer = false;
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 05a17b64c9fa3580caa15181c95134d3207864d8..ac0286491ea07aac27b493e47ce4e738db946def 100644
+index 2a50519eaa07db72a560191352bb587193ed16a3..e450632d48ed494af7bb751b69a04820d210e992 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -449,6 +449,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
@@ -35,8 +35,8 @@ index 05a17b64c9fa3580caa15181c95134d3207864d8..ac0286491ea07aac27b493e47ce4e738
 +            org.bxteam.divinemc.util.IdleGhosts.tickPlayer(this); // SkyHand - Idle ghosts
              if (this.valid && (!this.isSpectator() || !this.touchingUnloadedChunk())) { // Paper - don't tick dead players that are not in the world currently (pending respawn)
                  super.tick();
-                 if (!this.containerMenu.stillValid(this)) {
-@@ -1952,6 +1954,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+                 if (!this.containerMenu.stillValidWithApi(this)) { // Paper - InventoryViewBuilder#validator
+@@ -1953,6 +1955,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
      }
  
@@ -51,7 +51,7 @@ index 05a17b64c9fa3580caa15181c95134d3207864d8..ac0286491ea07aac27b493e47ce4e738
      public void openTextEdit(final SignBlockEntity sign, final SignTextSlot slot) {
          if (level().purpurConfig.signAllowColors) this.connection.send(sign.getTranslatedUpdatePacket(textFilteringEnabled, slot)); // Purpur - Signs allow color codes
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c9494e75647 100644
+index d4f00e038a987087239f28f4d67a8c66ae2c9168..127204ded545fd816242b838d1292efee1976140 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -551,6 +551,7 @@ public class ServerGamePacketListenerImpl
@@ -70,7 +70,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
                          Location oldTo = to.clone();
                          PlayerMoveEvent event = new PlayerMoveEvent(player, from, to);
                          this.cserver.getPluginManager().callEvent(event);
-@@ -2092,6 +2094,7 @@ public class ServerGamePacketListenerImpl
+@@ -2087,6 +2089,7 @@ public class ServerGamePacketListenerImpl
          if (this.hasClientLoaded()) {
              BlockPos pos = packet.getPos();
              this.player.resetLastActionTime();
@@ -78,7 +78,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              ServerboundPlayerActionPacket.Action action = packet.getAction();
              switch (action) {
                  case STAB:
-@@ -2275,6 +2278,7 @@ public class ServerGamePacketListenerImpl
+@@ -2270,6 +2273,7 @@ public class ServerGamePacketListenerImpl
                      if (Math.abs(distance.x()) < 1.0000001 && Math.abs(distance.y()) < 1.0000001 && Math.abs(distance.z()) < 1.0000001) {
                          Direction direction = blockHit.getDirection();
                          this.player.resetLastActionTime();
@@ -86,7 +86,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
                          int maxY = level.getMaxY();
                          int minY = level.getMinY();
                          if (pos.getY() > maxY) {
-@@ -2350,6 +2354,7 @@ public class ServerGamePacketListenerImpl
+@@ -2345,6 +2349,7 @@ public class ServerGamePacketListenerImpl
              InteractionHand hand = packet.hand();
              ItemStack itemStack = this.player.getItemInHand(hand);
              this.player.resetLastActionTime();
@@ -94,7 +94,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              if (!itemStack.isEmpty() && itemStack.isItemEnabled(level.enabledFeatures())) {
                  SwingAnimation swingAnimation = itemStack.getInteractAnimation();
                  float targetYRot = Mth.wrapDegrees(packet.yRot());
-@@ -2491,6 +2496,7 @@ public class ServerGamePacketListenerImpl
+@@ -2486,6 +2491,7 @@ public class ServerGamePacketListenerImpl
              if (event.isCancelled()) {
                  this.send(new ClientboundSetHeldSlotPacket(this.player.getInventory().getSelectedSlot()));
                  this.player.resetLastActionTime();
@@ -102,7 +102,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
                  return;
              }
              // CraftBukkit end
-@@ -2500,6 +2506,7 @@ public class ServerGamePacketListenerImpl
+@@ -2495,6 +2501,7 @@ public class ServerGamePacketListenerImpl
  
              this.player.getInventory().setSelectedSlot(packet.getSlot());
              this.player.resetLastActionTime();
@@ -110,7 +110,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.updateEquipmentOnPlayerActions) this.player.detectEquipmentUpdates(); // Paper - Force update attributes.
          } else {
              LOGGER.warn("{} tried to set an invalid carried item", this.player.getPlainTextName());
-@@ -2707,6 +2714,7 @@ public class ServerGamePacketListenerImpl
+@@ -2702,6 +2709,7 @@ public class ServerGamePacketListenerImpl
              this.send(new ClientboundSystemChatPacket(Component.translatable("chat.disabled.options").withStyle(ChatFormatting.RED), false));
          } else {
              this.player.resetLastActionTime();
@@ -118,7 +118,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              // CraftBukkit start
              if (sync) {
                  this.server.execute(chatHandler);
-@@ -2848,6 +2856,7 @@ public class ServerGamePacketListenerImpl
+@@ -2843,6 +2851,7 @@ public class ServerGamePacketListenerImpl
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          if (this.player.isImmobile()) return; // CraftBukkit
          this.player.resetLastActionTime();
@@ -126,7 +126,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
          // CraftBukkit start - Raytrace to look for 'rogue armswings'
          Location origin = CraftLocation.toBukkit(this.player.getEyePosition(), this.player.level(), this.player.getYRot(), this.player.getXRot());
          double maxRange = Math.max(this.player.blockInteractionRange(), this.player.entityInteractionRange()); // todo flawed
-@@ -2897,6 +2906,7 @@ public class ServerGamePacketListenerImpl
+@@ -2892,6 +2901,7 @@ public class ServerGamePacketListenerImpl
              }
              // CraftBukkit end
              this.player.resetLastActionTime();
@@ -134,7 +134,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              switch (packet.getAction()) {
                  case START_SPRINTING:
                      this.player.setSprinting(true);
-@@ -3022,6 +3032,7 @@ public class ServerGamePacketListenerImpl
+@@ -3017,6 +3027,7 @@ public class ServerGamePacketListenerImpl
              }
              // Spigot end
              this.player.resetLastActionTime();
@@ -142,7 +142,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
                  AABB targetBounds = target.getBoundingBox();
                  ItemStack mainHandItem = this.player.getMainHandItem();
-@@ -3065,6 +3076,7 @@ public class ServerGamePacketListenerImpl
+@@ -3060,6 +3071,7 @@ public class ServerGamePacketListenerImpl
              }
              // Spigot end
              this.player.resetLastActionTime();
@@ -150,7 +150,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              this.player.setShiftKeyDown(packet.usingSecondaryAction());
              if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
                  AABB targetBounds = target.getBoundingBox();
-@@ -3151,6 +3163,7 @@ public class ServerGamePacketListenerImpl
+@@ -3146,6 +3158,7 @@ public class ServerGamePacketListenerImpl
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          if (this.hasClientLoaded() && this.player.isSpectator()) {
              this.player.resetLastActionTime();
@@ -158,7 +158,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
              if (packet.spectateEntityId().isPresent()) {
                  ServerLevel level = this.player.level();
                  Entity target = level.getEntityOrPart(packet.spectateEntityId().getAsInt());
-@@ -3169,6 +3182,7 @@ public class ServerGamePacketListenerImpl
+@@ -3164,6 +3177,7 @@ public class ServerGamePacketListenerImpl
      public void handleClientCommand(final ServerboundClientCommandPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          this.player.resetLastActionTime();
@@ -166,31 +166,31 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
          ServerboundClientCommandPacket.Action action = packet.getAction();
          switch (action) {
              case PERFORM_RESPAWN:
-@@ -3234,6 +3248,7 @@ public class ServerGamePacketListenerImpl
+@@ -3229,6 +3243,7 @@ public class ServerGamePacketListenerImpl
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          if (this.player.isImmobile()) return; // CraftBukkit
          this.player.resetLastActionTime();
 +        org.bxteam.divinemc.util.IdleGhosts.onInput(this.player); // SkyHand - Idle ghosts
-         if (this.player.containerMenu.containerId == packet.containerId() && this.player.containerMenu.stillValid(this.player)) { // CraftBukkit
+         if (this.player.containerMenu.containerId == packet.containerId() && this.player.containerMenu.stillValidWithApi(this.player)) { // CraftBukkit // Paper - InventoryViewBuilder#validator
              boolean cancelled = this.player.isSpectator(); // CraftBukkit - pre cancelled when in spectator
              if ((false && this.player.isSpectator()) || this.player.isDeadOrDying()) { // CraftBukkit
-@@ -3575,6 +3590,7 @@ public class ServerGamePacketListenerImpl
+@@ -3570,6 +3585,7 @@ public class ServerGamePacketListenerImpl
          // Paper end - auto recipe limit
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          this.player.resetLastActionTime();
 +        org.bxteam.divinemc.util.IdleGhosts.onInput(this.player); // SkyHand - Idle ghosts
          if (!this.player.isSpectator() && this.player.containerMenu.containerId == packet.containerId()) {
-             if (!this.player.containerMenu.stillValid(this.player)) {
+             if (!this.player.containerMenu.stillValidWithApi(this.player)) { // Paper - InventoryViewBuilder#validator
                  LOGGER.debug("Player {} interacted with invalid menu {}", this.player, this.player.containerMenu);
-@@ -3642,6 +3658,7 @@ public class ServerGamePacketListenerImpl
+@@ -3637,6 +3653,7 @@ public class ServerGamePacketListenerImpl
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          if (this.player.isImmobile()) return; // CraftBukkit
          this.player.resetLastActionTime();
 +        org.bxteam.divinemc.util.IdleGhosts.onInput(this.player); // SkyHand - Idle ghosts
          if (this.player.containerMenu.containerId == packet.containerId() && !this.player.isSpectator()) {
-             if (!this.player.containerMenu.stillValid(this.player)) {
+             if (!this.player.containerMenu.stillValidWithApi(this.player)) { // Paper - InventoryViewBuilder#validator
                  LOGGER.debug("Player {} interacted with invalid menu {}", this.player, this.player.containerMenu);
-@@ -3737,6 +3754,7 @@ public class ServerGamePacketListenerImpl
+@@ -3732,6 +3749,7 @@ public class ServerGamePacketListenerImpl
      private void updateSignText(final ServerboundSignUpdatePacket packet, final List<FilteredText> lines) {
          if (this.player.isImmobile()) return; // CraftBukkit
          this.player.resetLastActionTime();
@@ -198,7 +198,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
          ServerLevel level = this.player.level();
          BlockPos pos = packet.pos();
          if (level.hasChunkAt(pos)) {
-@@ -3922,6 +3940,7 @@ public class ServerGamePacketListenerImpl
+@@ -3917,6 +3935,7 @@ public class ServerGamePacketListenerImpl
      private void handlePlayerKnownMovement(final Vec3 movement) {
          if (movement.lengthSqr() > 1.0E-5F) {
              this.player.resetLastActionTime();
@@ -207,7 +207,7 @@ index e36795c36cb0f6ddf00bd8fbd292a3038c7187e2..98ac2e77002ddb5d055937fc11278c94
  
          this.player.setKnownMovement(movement);
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index e3d587cc492751730cdde011d04156dc8a5b575a..61d30fff255dd2e8e3e44293f758c05fb8452650 100644
+index 7dc45a626c816bc748f2d849f18e68efc0be8cd1..d6edde81585ffbc2a1b3ad4014d879a49370a537 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -1012,6 +1012,7 @@ public abstract class PlayerList {

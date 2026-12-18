@@ -5,18 +5,18 @@ Subject: [PATCH] Virtual Threads
 
 
 diff --git a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-index c0c1cc77446c79f9ab1d406786e802006ddcd389..8d4adf86eef89c91b36b78c14acb64763e8fec26 100644
+index 785c7737ce331bb4276751a79a87b9d145268094..e42f0ff1296a88f33dcd6020bb71f63782d3bc97 100644
 --- a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-@@ -553,9 +553,12 @@ public class GlobalConfiguration extends ConfigurationPart {
+@@ -601,9 +601,12 @@ public class GlobalConfiguration extends ConfigurationPart {
                      _chatExecutorMaxSize = _chatExecutorCoreSize;
                  }
  
--                java.util.concurrent.ThreadPoolExecutor executor = (java.util.concurrent.ThreadPoolExecutor) net.minecraft.server.MinecraftServer.getServer().chatExecutor;
+-                java.util.concurrent.ThreadPoolExecutor executor = (java.util.concurrent.ThreadPoolExecutor) server.chatExecutor;
 -                executor.setCorePoolSize(_chatExecutorCoreSize);
 -                executor.setMaximumPoolSize(_chatExecutorMaxSize);
 +                // DivineMC start - Virtual Threads
-+                if (net.minecraft.server.MinecraftServer.getServer().chatExecutor instanceof java.util.concurrent.ThreadPoolExecutor executor) {
++                if (server.chatExecutor instanceof java.util.concurrent.ThreadPoolExecutor executor) {
 +                    executor.setCorePoolSize(_chatExecutorCoreSize);
 +                    executor.setMaximumPoolSize(_chatExecutorMaxSize);
 +                }

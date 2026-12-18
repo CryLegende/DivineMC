@@ -6,10 +6,10 @@ Subject: [PATCH] SkyHand: Do not resend held or worn items when only invisible
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index aaf833c2af426f3a9940dabd030fa0121b0e84b8..ce57a67a2154bb3e313c2a88cd2a2b326b020dab 100644
+index 34a4b37a4715f26860772a501a1eaa058e1e1526..831edbed588728291720c960aeda89312a968d2b 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -617,6 +617,28 @@ public class ServerEntity {
+@@ -614,6 +614,28 @@ public class ServerEntity {
          List<SynchedEntityData.DataValue<?>> packedValues = entityData.packDirty();
          if (packedValues != null) {
              this.trackedDataValues = entityData.getNonDefaultValues();
@@ -92,7 +92,7 @@ index 2da34fc14909bd271cd076aac89c77dc06ffe90a..6130c3e74a5a5b74157d172772001754
          ItemStack currentMainHand = changedItems.get(EquipmentSlot.MAINHAND);
          ItemStack currentOffHand = changedItems.get(EquipmentSlot.OFFHAND);
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 4f65fa8acb3d541fe7f0c11b435827a78468aec4..f37888968bfd29cc38a5f28dedb6bbf619e327c2 100644
+index f457a01610f9fb9ce7871f5a76c132845d63c72f..5e5dad942027df7b888b575550cf81f6e3940e87 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
 @@ -139,6 +139,7 @@ public abstract class Player extends Avatar implements ContainerUser {

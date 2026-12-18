@@ -39,7 +39,7 @@ index 12b35eaeb3865f0c019f3716b347abc6c762a8a5..4a36822c2983b4dfbffc496e18eeb8b1
 +    // DivineMC end - Do not send spectator change packet
  }
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index f1ae70e94230c4578a79f1adca3b2dd2258481c5..127df346885955a47726d0c84ded8eb59a4e2220 100644
+index c48ba4c1f65ca7c9835fca4fd47d8e6bb1d63b07..8fa480015467f46ba8a279c427b242dbfd182a00 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -267,6 +267,7 @@ public abstract class PlayerList {
@@ -71,7 +71,7 @@ index f1ae70e94230c4578a79f1adca3b2dd2258481c5..127df346885955a47726d0c84ded8eb5
          }
          // Paper end - Use single player info update packet on join
          player.sentListPacket = true;
-@@ -1363,4 +1367,69 @@ public abstract class PlayerList {
+@@ -1364,4 +1368,69 @@ public abstract class PlayerList {
          }
          org.leavesmc.leaves.protocol.core.LeavesProtocolManager.handleDataPackReload(); // DivineMC - Leaves Protocol Core
      }

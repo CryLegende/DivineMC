@@ -12,10 +12,10 @@ The "distanceToSqr" call is a bit expensive, so avoiding it is pretty nice, arou
 We could also check if the x,y,z coordinates are equal, but for now, let's just keep the identity check, which also helps us since Minecraft's code does reuse the original delta movement Vec3 object
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index c5be41e66a62282913dacc2d9b3d551367ca3331..4247a7ac79a1b03db460a6cb3c13baffe8cba8a4 100644
+index f3154bc448a990bbb18b2f58144d639a21678e1f..c75d9fe6b3af339f3f2c4d25f394566678d71df7 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
-@@ -187,23 +187,27 @@ public class ServerEntity {
+@@ -189,23 +189,27 @@ public class ServerEntity {
  
                  if (this.entity.needsSync || this.trackDelta || this.entity instanceof LivingEntity livingEntity && livingEntity.isFallFlying()) {
                      Vec3 movement = this.entity.getDeltaMovement();

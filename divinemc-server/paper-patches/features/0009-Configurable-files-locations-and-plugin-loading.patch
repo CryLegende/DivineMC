@@ -5,20 +5,20 @@ Subject: [PATCH] Configurable files locations and plugin loading
 
 
 diff --git a/src/main/java/com/destroystokyo/paper/console/PaperConsole.java b/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
-index faee2935c4a80e0d92901d10755df356f0b9992a..96d64b4382367d3ab8042a42580246afbd4f6131 100644
+index 61882cda98011e3cf7099f27e8d81c7697543b9d..6904986bb61da448e0403c37c74547eec1c901bd 100644
 --- a/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
 +++ b/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
-@@ -28,7 +28,7 @@ public final class PaperConsole extends SimpleTerminalConsole {
-     protected LineReader buildReader(LineReaderBuilder builder) {
+@@ -57,7 +57,7 @@ public final class PaperConsole {
+     private LineReader buildReader(LineReaderBuilder builder) {
          builder
                  .appName("DivineMC") // DivineMC - Rebrand
 -                .variable(LineReader.HISTORY_FILE, PaperCacheDir.moveFromServerRootAndGet(".console_history", "console_history"))
 +                .variable(LineReader.HISTORY_FILE, historyFile(this.server)) // DivineMC - make configurable location of files
                  .completer(new ConsoleCommandCompleter(this.server))
                  .option(LineReader.Option.COMPLETE_IN_WORD, true);
-         if (io.papermc.paper.configuration.GlobalConfiguration.get().console.enableBrigadierHighlighting) {
-@@ -42,6 +42,15 @@ public final class PaperConsole extends SimpleTerminalConsole {
-         return super.buildReader(builder);
+         if (GlobalConfiguration.get().console.enableBrigadierHighlighting) {
+@@ -72,6 +72,15 @@ public final class PaperConsole {
+         return reader;
      }
  
 +    // DivineMC start - make configurable location of files
@@ -30,9 +30,9 @@ index faee2935c4a80e0d92901d10755df356f0b9992a..96d64b4382367d3ab8042a42580246af
 +    }
 +    // DivineMC end - make configurable location of files
 +
-     @Override
-     protected boolean isRunning() {
-         return !this.server.isStopped() && this.server.isRunning();
+     private void runCommand(String command) {
+         // terminals interpret pressing [enter] and pasting a multi-line string differently,
+         // the latter makes the line reader read it as a single line - and we don't want that
 diff --git a/src/main/java/io/papermc/paper/plugin/PluginInitializerManager.java b/src/main/java/io/papermc/paper/plugin/PluginInitializerManager.java
 index 473c1e4188d838153a4853e58174bb61b5c9853b..98e9939b44773320f56ff9e5a657991f2590c8cd 100644
 --- a/src/main/java/io/papermc/paper/plugin/PluginInitializerManager.java
@@ -60,10 +60,10 @@ index 473c1e4188d838153a4853e58174bb61b5c9853b..98e9939b44773320f56ff9e5a657991f
          final Set<String> paperPluginNames = new TreeSet<>();
          final Set<String> legacyPluginNames = new TreeSet<>();
 diff --git a/src/main/java/org/bukkit/craftbukkit/Main.java b/src/main/java/org/bukkit/craftbukkit/Main.java
-index e94923407aecf44cc41239fdf625093655a9305e..db8667c153e16eff9e897cd2fdd964f721689c9e 100644
+index 45b6992373f59d5a81edb2cd9fee86f461ee2b97..40945342e4aa19dd2c26e47733aa2b6878e3f254 100644
 --- a/src/main/java/org/bukkit/craftbukkit/Main.java
 +++ b/src/main/java/org/bukkit/craftbukkit/Main.java
-@@ -139,12 +139,6 @@ public class Main {
+@@ -145,12 +145,6 @@ public class Main {
                          .defaultsTo(new File[] {})
                          .describedAs("Jar file");
  
@@ -76,7 +76,7 @@ index e94923407aecf44cc41239fdf625093655a9305e..db8667c153e16eff9e897cd2fdd964f7
                  // Purpur start - Purpur config files
                  this.acceptsAll(asList("purpur", "purpur-settings"), "File for purpur settings")
                      .withRequiredArg()
-@@ -161,6 +155,52 @@ public class Main {
+@@ -167,6 +161,52 @@ public class Main {
                      .describedAs("Yml file");
                  // DivineMC end - Configuration
  

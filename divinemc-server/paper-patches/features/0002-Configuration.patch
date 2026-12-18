@@ -27,10 +27,10 @@ index bd1a1f98f4d16fe22302602a2f7e4c515b1a2fcf..72d5608b0420738e6ac82e84cacbb86a
  
          Plugin[] pluginClone = pluginManager.getPlugins().clone(); // Paper
 diff --git a/src/main/java/org/bukkit/craftbukkit/Main.java b/src/main/java/org/bukkit/craftbukkit/Main.java
-index a22a03b1bf34eb6958eb1875d96def7e35155e52..e94923407aecf44cc41239fdf625093655a9305e 100644
+index cc14759d600f14869cfec8f650f79ba69199f12b..45b6992373f59d5a81edb2cd9fee86f461ee2b97 100644
 --- a/src/main/java/org/bukkit/craftbukkit/Main.java
 +++ b/src/main/java/org/bukkit/craftbukkit/Main.java
-@@ -153,6 +153,14 @@ public class Main {
+@@ -159,6 +159,14 @@ public class Main {
                      .describedAs("Yml file");
                  // Purpur end - Purpur config files
  

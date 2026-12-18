@@ -5,10 +5,10 @@ Subject: [PATCH] Disable leaf decay
 
 
 diff --git a/net/minecraft/world/level/block/LeavesBlock.java b/net/minecraft/world/level/block/LeavesBlock.java
-index 7181819596c01740e4bea8df379768d02b4d38b3..50134e450cd5658416a6cc773365c840f09113ed 100644
+index baa16ee1e5fada675c7b19552dbe0e039878a88f..657ca963980bdfd169c0f8705f071f7fd5f84b76 100644
 --- a/net/minecraft/world/level/block/LeavesBlock.java
 +++ b/net/minecraft/world/level/block/LeavesBlock.java
-@@ -84,15 +84,16 @@ public class LeavesBlock extends Block implements SimpleWaterloggedBlock {
+@@ -84,11 +84,12 @@ public class LeavesBlock extends Block implements SimpleWaterloggedBlock {
      }
  
      protected boolean decaying(final BlockState state) {
@@ -22,8 +22,3 @@ index 7181819596c01740e4bea8df379768d02b4d38b3..50134e450cd5658416a6cc773365c840
          BlockState newState = updateDistance(state, level, pos);
          if (newState != state) {
              level.setBlockAndUpdate(pos, newState);
--            if (level.purpurConfig.leavesInstantDecay) checkDecay(state, level, pos, random); // Purpur - Instant leaves decay
-+            if (level.purpurConfig.leavesInstantDecay) checkDecay(newState, level, pos, random); // Purpur - Instant leaves decay // DivineMC - Disable leaf decay - use newState
-         }
-     }
- 

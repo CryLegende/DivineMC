@@ -52,7 +52,7 @@ public class ParallelEntityTracker {
 
     public record ScanResult(ChunkMap.TrackedEntity tracker, @Nullable List<ServerPlayer> toAdd, @Nullable List<ServerPlayer> toRemove, boolean clearAll) { }
 
-    private record ScanBatch(@Nullable List<ScanResult> deltas, @Nullable List<Entity> tickThreadSends, long checks) { } // SkyHand - Tracker report
+    private record ScanBatch(@Nullable List<ScanResult> deltas, long checks) { } // SkyHand - Tracker report
 
     public static void tick(final ServerLevel level, final ReferenceList<Entity> trackerEntities, final TrackerStats stats) { // SkyHand - Tracker report
         final long start = System.nanoTime(); // SkyHand - Tracker report
@@ -62,26 +62,19 @@ public class ParallelEntityTracker {
         if (scanLen == 0) {
             return;
         }
-        // SkyHand start - Parallel player sends, balanced tracker phases
-        final boolean parallelPlayers = DivineConfig.AsyncCategory.parallelTrackerPlayerSends;
+        // SkyHand start - Balanced tracker phases
         final boolean balanced = DivineConfig.AsyncCategory.parallelTrackerBalancedPhases;
         final boolean report = DivineConfig.AsyncCategory.parallelTrackerReportSeconds > 0;
         final long[] checks = new long[1];
-        // SkyHand end - Parallel player sends, balanced tracker phases
+        // SkyHand end - Balanced tracker phases
 
         final List<ScanResult> deltas = new ArrayList<>();
-        final List<Entity> tickThreadSends = new ArrayList<>();
         runPhase(scanLen, (from, to) -> {
             List<ScanResult> batchDeltas = null;
-            List<Entity> batchTickThreadSends = null;
             long batchChecks = 0L; // SkyHand - Tracker report
             for (int i = from; i < to; ++i) {
                 final Entity entity = scanEntitiesRaw[i];
                 if (entity == null) continue;
-                if (mustSendOnTickThread(entity, parallelPlayers)) { // SkyHand - Parallel player sends
-                    if (batchTickThreadSends == null) batchTickThreadSends = new ArrayList<>();
-                    batchTickThreadSends.add(entity);
-                }
                 final ChunkMap.TrackedEntity tracker = ((EntityTrackerEntity) entity).moonrise$getTrackedEntity();
                 if (tracker == null) continue;
                 try {
@@ -96,10 +89,9 @@ public class ParallelEntityTracker {
                     LOGGER.error("Error scanning tracked players of entity {}", entity, throwable);
                 }
             }
-            return new ScanBatch(batchDeltas, batchTickThreadSends, batchChecks); // SkyHand - Tracker report
+            return new ScanBatch(batchDeltas, batchChecks); // SkyHand - Tracker report
         }, batch -> {
             if (batch.deltas() != null) deltas.addAll(batch.deltas());
-            if (batch.tickThreadSends() != null) tickThreadSends.addAll(batch.tickThreadSends());
             checks[0] += batch.checks(); // SkyHand - Tracker report
         }, balanced); // SkyHand - Balanced tracker phases
         final long scanned = System.nanoTime(); // SkyHand - Tracker report
@@ -112,18 +104,31 @@ public class ParallelEntityTracker {
                 LOGGER.error("Error applying tracker changes", throwable);
             }
         }
-        final long applied = System.nanoTime(); // SkyHand - Tracker report
+        stats.scanned(scanned - start, System.nanoTime() - scanned, scanLen, checks[0], deltas.size()); // SkyHand - Tracker report
+    }
 
+    // Since 26.4 the server sends entity changes in a second pass, after the entities have ticked.
+    public static void sendChanges(final ServerLevel level, final ReferenceList<Entity> trackerEntities, final TrackerStats stats) { // SkyHand - Tracker report
+        final long start = System.nanoTime(); // SkyHand - Tracker report
         final Entity[] sendEntitiesRaw = trackerEntities.getRawDataUnchecked();
         final int sendLen = Math.min(sendEntitiesRaw.length, trackerEntities.size());
+        if (sendLen == 0) {
+            return;
+        }
+        // SkyHand start - Parallel player sends, balanced tracker phases
+        final boolean parallelPlayers = DivineConfig.AsyncCategory.parallelTrackerPlayerSends;
+        final boolean balanced = DivineConfig.AsyncCategory.parallelTrackerBalancedPhases;
+        // SkyHand end - Parallel player sends, balanced tracker phases
+
+        final List<Entity> tickThreadSends = new ArrayList<>();
         runPhase(sendLen, (from, to) -> {
-            List<Entity> deferred = null; // SkyHand - Parallel player sends
+            List<Entity> deferred = null;
             for (int i = from; i < to; ++i) {
                 final Entity entity = sendEntitiesRaw[i];
-                if (entity == null || mustSendOnTickThread(entity, parallelPlayers)) continue; // SkyHand - Parallel player sends
+                if (entity == null) continue;
                 // SkyHand start - Parallel player sends
                 // A pending velocity fires PlayerVelocityEvent from sendChanges: that player is sent from the tick thread.
-                if (entity instanceof ServerPlayer && entity.syncVelocity) {
+                if (mustSendOnTickThread(entity, parallelPlayers) || entity instanceof ServerPlayer && entity.syncVelocity) {
                     if (deferred == null) deferred = new ArrayList<>(2);
                     deferred.add(entity);
                     continue;
@@ -131,17 +136,14 @@ public class ParallelEntityTracker {
                 // SkyHand end - Parallel player sends
                 sendChanges(entity);
             }
-            return deferred; // SkyHand - Parallel player sends
+            return deferred;
         }, tickThreadSends::addAll, balanced); // SkyHand - Parallel player sends, balanced tracker phases
         final long sent = System.nanoTime(); // SkyHand - Tracker report
 
         for (int i = 0, size = tickThreadSends.size(); i < size; ++i) {
             sendChanges(tickThreadSends.get(i));
         }
-        // SkyHand start - Tracker report
-        final long end = System.nanoTime();
-        stats.add(level, scanned - start, applied - scanned, sent - applied, end - sent, scanLen, checks[0], deltas.size(), tickThreadSends.size());
-        // SkyHand end - Tracker report
+        stats.sent(level, sent - start, System.nanoTime() - sent, tickThreadSends.size()); // SkyHand - Tracker report
     }
 
     // SkyHand start - Parallel player sends

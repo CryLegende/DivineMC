@@ -7,7 +7,7 @@ Derived from Petal's multithreaded tracker; rewritten into a three-phase
 scan/apply/send model with join barriers.
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 09e1b84431c905938c902fdeceada65a83b7e994..4e6b086181ae1b3e067ac07f21bf1d5a792d7539 100644
+index a05108e974c25e3540d39f77c44c657ebb965e48..f7b22de44b0eceb806b95523b28efa3b79558053 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
 @@ -239,9 +239,19 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
@@ -32,7 +32,7 @@ index 09e1b84431c905938c902fdeceada65a83b7e994..4e6b086181ae1b3e067ac07f21bf1d5a
      }
  
      // Paper start - per player mob count backoff
-@@ -1077,6 +1087,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1094,6 +1104,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
      // Paper end - optimise entity tracker
  
      protected void tick() {
@@ -50,7 +50,25 @@ index 09e1b84431c905938c902fdeceada65a83b7e994..4e6b086181ae1b3e067ac07f21bf1d5a
          // Paper start - optimise entity tracker
          if (true) {
              this.newTrackerTick();
-@@ -1227,7 +1248,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1128,6 +1149,17 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+     }
+ 
+     protected void sendEntityChanges() {
++        // DivineMC start - Parallel entity tracker
++        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.parallelTrackerEnabled) {
++            this.iteratingTrackerEntities = true;
++            try {
++                org.bxteam.divinemc.async.tracking.ParallelEntityTracker.sendChanges(this.level, this.trackerEntities);
++            } finally {
++                this.iteratingTrackerEntities = false;
++            }
++            return;
++        }
++        // DivineMC end - Parallel entity tracker
+         // Paper start - optimise entity tracker
+         if (true) {
+             this.newSendEntityChanges();
+@@ -1250,7 +1282,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private final int range;
          private SectionPos lastSectionPos;
          private boolean sectionPosChanged;
@@ -59,7 +77,7 @@ index 09e1b84431c905938c902fdeceada65a83b7e994..4e6b086181ae1b3e067ac07f21bf1d5a
  
          // Paper start - optimise entity tracker
          private long lastChunkUpdate = -1L;
-@@ -1254,8 +1275,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1277,8 +1309,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              this.lastTrackedChunk = chunk;
  
              final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
@@ -70,7 +88,7 @@ index 09e1b84431c905938c902fdeceada65a83b7e994..4e6b086181ae1b3e067ac07f21bf1d5a
                  final ServerPlayer player = playersRaw[i];
                  this.updatePlayer(player);
              }
-@@ -1271,6 +1293,79 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1294,6 +1327,79 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              }
          }
  
@@ -150,7 +168,7 @@ index 09e1b84431c905938c902fdeceada65a83b7e994..4e6b086181ae1b3e067ac07f21bf1d5a
          @Override
          public final void moonrise$removeNonTickThreadPlayers() {
              boolean foundToRemove = false;
-@@ -1372,51 +1467,66 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1395,51 +1501,66 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          public void updatePlayer(final ServerPlayer player) {
              org.spigotmc.AsyncCatcher.catchOp("player tracker update"); // Spigot
              if (player != this.entity) {

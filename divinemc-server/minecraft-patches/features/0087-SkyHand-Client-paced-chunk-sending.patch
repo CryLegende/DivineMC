@@ -5,10 +5,10 @@ Subject: [PATCH] SkyHand: Client-paced chunk sending
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 0027975189a889442bff110a3a2ea9e24a8111ff..b72c42ba402e26b5d74a840b7e7aca995f24141b 100644
+index 6461f9ad792707e02e51af9792d87b0d82ed4c95..03279daa0f18c27c32e3a30ea0930e4c42c9d348 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-@@ -836,6 +836,8 @@ public final class RegionizedPlayerChunkLoader {
+@@ -832,6 +832,8 @@ public final class RegionizedPlayerChunkLoader {
              }
  
              // try to pull sending chunks
@@ -17,7 +17,7 @@ index 0027975189a889442bff110a3a2ea9e24a8111ff..b72c42ba402e26b5d74a840b7e7aca99
              final long maxSends = Math.max(0L, Math.min(MAX_RATE, Math.min(this.sendQueue.size(), Integer.MAX_VALUE))); // note: no logic to track concurrent sends
              final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(maxSends);
              // we do not return sends that we took from the allocation back because we want to limit the max send rate, not target it
-@@ -857,6 +859,13 @@ public final class RegionizedPlayerChunkLoader {
+@@ -853,6 +855,13 @@ public final class RegionizedPlayerChunkLoader {
                          return;
                      } // else: good to dequeue and send, fall through
                  }
@@ -31,7 +31,7 @@ index 0027975189a889442bff110a3a2ea9e24a8111ff..b72c42ba402e26b5d74a840b7e7aca99
                  this.sendQueue.dequeueLong();
  
                  this.sendChunk(pendingSendX, pendingSendZ);
-@@ -866,6 +875,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -862,6 +871,7 @@ public final class RegionizedPlayerChunkLoader {
                      return;
                  }
              }
@@ -40,7 +40,7 @@ index 0027975189a889442bff110a3a2ea9e24a8111ff..b72c42ba402e26b5d74a840b7e7aca99
              this.flushDelayedTicketOps();
          }
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index f87d777db84a5cf22e4118fb1784e96df8d6c644..e36795c36cb0f6ddf00bd8fbd292a3038c7187e2 100644
+index 87f8b71aa088eed5e19eddb34a9d69b96c24c6e3..d4f00e038a987087239f28f4d67a8c66ae2c9168 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -275,6 +275,7 @@ public class ServerGamePacketListenerImpl
@@ -51,7 +51,7 @@ index f87d777db84a5cf22e4118fb1784e96df8d6c644..e36795c36cb0f6ddf00bd8fbd292a303
      private int tickCount;
      private int ackBlockChangesUpTo = -1;
      private final TickThrottler dropSpamThrottler = new TickThrottler(20, 1480);
-@@ -3872,6 +3873,7 @@ public class ServerGamePacketListenerImpl
+@@ -3867,6 +3868,7 @@ public class ServerGamePacketListenerImpl
      public void handleChunkBatchReceived(final ServerboundChunkBatchReceivedPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
          this.chunkSender.onChunkBatchReceivedByClient(packet.desiredChunksPerTick());

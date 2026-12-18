@@ -5,7 +5,7 @@ Subject: [PATCH] SkyHand: Movement level of detail for mobs
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0909902e6 100644
+index ae6b77b80da3182ce54bb1f62a1958e9432f4bd9..8be327620693ad0ef293265b6fa2a7ab041862fe 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -76,6 +76,7 @@ public class ServerEntity {
@@ -16,7 +16,7 @@ index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0
      private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
      private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
      // Paper start - Rework map holder tracking
-@@ -155,6 +156,7 @@ public class ServerEntity {
+@@ -157,6 +158,7 @@ public class ServerEntity {
          }
  
          if (this.entity.needsSync || this.updateInterval.test(this.tickCount) || this.entity.getEntityData().isDirty()) {
@@ -24,7 +24,7 @@ index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0
              byte yRotn = Mth.packDegrees(this.entity.getYRot());
              byte xRotn = Mth.packDegrees(this.entity.getXRot());
              boolean shouldSendRotation = Math.abs(yRotn - this.lastSentYRot) >= 1 || Math.abs(xRotn - this.lastSentXRot) >= 1;
-@@ -262,7 +264,7 @@ public class ServerEntity {
+@@ -264,7 +266,7 @@ public class ServerEntity {
                                          )
                                      );
                              } else {
@@ -33,7 +33,7 @@ index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0
                              }
                          }
                      }
-@@ -270,7 +272,7 @@ public class ServerEntity {
+@@ -272,7 +274,7 @@ public class ServerEntity {
                  }
  
                  if (packet != null) {
@@ -42,7 +42,7 @@ index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0
                      this.skyhand$movedSinceFullSync = !(packet instanceof ClientboundEntityPositionSyncPacket); // SkyHand - Do not resend the position of a still entity the client cannot move
                      this.sendDirtyEntityData();
                      if (packet.hasPosition()) {
-@@ -294,10 +296,16 @@ public class ServerEntity {
+@@ -296,10 +298,16 @@ public class ServerEntity {
  
              byte yHeadRot = Mth.packDegrees(this.entity.getYHeadRot());
              if (Math.abs(yHeadRot - this.lastSentYHeadRot) >= 1) {
@@ -60,7 +60,7 @@ index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0
              this.entity.needsSync = false;
          }
  
-@@ -328,6 +336,22 @@ public class ServerEntity {
+@@ -330,6 +338,22 @@ public class ServerEntity {
          }
      }
  
@@ -83,7 +83,7 @@ index aa8511dde58d35394950ece0c557e9ac02388824..2b684c176cd8ca7453af9207b6dc2db0
      private @Nullable MovementPacket<ClientGamePacketListener> createMovePacket(
          final PositionPath position, final byte yRotn, final byte xRotn, final boolean shouldSendPosition, final boolean shouldSendRotation
      ) {
-@@ -446,6 +470,7 @@ public class ServerEntity {
+@@ -448,6 +472,7 @@ public class ServerEntity {
  
      // Paper start - Sync entity tracker on teleport
      public void onTeleport() {

@@ -5,19 +5,19 @@ Subject: [PATCH] Optimize default values for configs
 
 
 diff --git a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-index 9ac126b51a739782c76b77676c2a64f417bf1860..c0c1cc77446c79f9ab1d406786e802006ddcd389 100644
+index c997a5c6c6a4c7e4025ca034b50c9cf06183b0de..785c7737ce331bb4276751a79a87b9d145268094 100644
 --- a/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/GlobalConfiguration.java
-@@ -503,7 +503,7 @@ public class GlobalConfiguration extends ConfigurationPart {
+@@ -553,7 +553,7 @@ public class GlobalConfiguration extends ConfigurationPart {
          @Comment("How many players to keep in the user cache.")
          public int userCacheSize = 1000;
-         @Comment("If false, the server saves the user-cache on every update.")
+         @Comment("If `false`, the server saves the user-cache on every update.")
 -        public boolean saveUserCacheOnStopOnly = false;
 +        public boolean saveUserCacheOnStopOnly = true; // DivineMC - Optimize default values for configs - usercache is a rebuildable cache, no need to rewrite it on every disconnect
          @Comment("""
              How many players to display the names of in the player-count hover. The selected players, and their positions
              in the list, are randomized.""")
-@@ -623,7 +623,7 @@ public class GlobalConfiguration extends ConfigurationPart {
+@@ -672,7 +672,7 @@ public class GlobalConfiguration extends ConfigurationPart {
          @Comment("Milliseconds that must pass between connections from the same IP address. Set to 0 or below to disable.")
          public int connectionThrottle = 4000;
          @Comment("Whether the plugin list is included in GS4 query responses.")
@@ -25,7 +25,7 @@ index 9ac126b51a739782c76b77676c2a64f417bf1860..c0c1cc77446c79f9ab1d406786e80200
 +        public boolean queryPlugins = false; // DivineMC - Optimize default values for configs
          @Comment("""
              Whether deprecation warnings are printed when a plugin uses a deprecated API.
-             'default' defers to the plugin's own author-declared preference.""")
+             `default` defers to the plugin's own author-declared preference.""")
 diff --git a/src/main/resources/configurations/commands.yml b/src/main/resources/configurations/commands.yml
 index ddf2cd4b802cf7d22342eed7f09c989761aed7a9..59f2bed6512f23ca7e28aebe0cef7d50bcfb8f8c 100644
 --- a/src/main/resources/configurations/commands.yml

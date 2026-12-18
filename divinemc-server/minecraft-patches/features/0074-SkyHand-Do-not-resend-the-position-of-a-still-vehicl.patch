@@ -5,7 +5,7 @@ Subject: [PATCH] SkyHand: Do not resend the position of a still vehicle
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index dd5ca51a2ccdd0f3f5fb8547746737523c701a4e..69fd85ab9970d104b89ff8e77f4bf34c812e0755 100644
+index 5d20c15c5fc32ab3f110c719b8935c1081eb921b..dd824f217af4edfa53f8206ce566160418aa192e 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -107,7 +107,9 @@ public class ServerEntity {
@@ -19,7 +19,7 @@ index dd5ca51a2ccdd0f3f5fb8547746737523c701a4e..69fd85ab9970d104b89ff8e77f4bf34c
              this.teleportDelay = 9999;
          }
          // Paper end - optimise collisions
-@@ -201,6 +203,20 @@ public class ServerEntity {
+@@ -203,6 +205,20 @@ public class ServerEntity {
                      boolean positionChanged = (dx * dx + dy * dy + dz * dz) >= 7.62939453125E-6D;
                      // Paper end - reduce allocation of Vec3 here
                      boolean shouldSendPosition = positionChanged || this.tickCount % 60 == 0;

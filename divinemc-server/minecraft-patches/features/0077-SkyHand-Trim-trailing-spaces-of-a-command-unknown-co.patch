@@ -26,10 +26,10 @@ index 14bfc5ac5031a69b44d7b452be98cda501ccb43c..9f94b9330ef92a1233688b455f30c334
              if (event.message() != null) {
                  sender.sendFailure(io.papermc.paper.adventure.PaperAdventure.asVanilla(event.message()), false);
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 8b9785737a6fdd8ca963b25b5d16e6ccc4b3d270..f87d777db84a5cf22e4118fb1784e96df8d6c644 100644
+index 016f581a792f76e53b2997d9994e119b8a3c2337..87f8b71aa088eed5e19eddb34a9d69b96c24c6e3 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -2551,6 +2551,11 @@ public class ServerGamePacketListenerImpl
+@@ -2546,6 +2546,11 @@ public class ServerGamePacketListenerImpl
  
      // CraftBukkit start
      private void performUnsignedChatCommand(String command) {
@@ -41,7 +41,7 @@ index 8b9785737a6fdd8ca963b25b5d16e6ccc4b3d270..f87d777db84a5cf22e4118fb1784e96d
          String prefixedCommand = "/" + command;
          if (io.papermc.paper.configuration.GlobalConfiguration.get().logging.commandExecution) { // Paper - Add missing SpigotConfig logCommands check
              LOGGER.info("{} issued server command: {}", this.player.getScoreboardName(), prefixedCommand);
-@@ -2593,7 +2598,10 @@ public class ServerGamePacketListenerImpl
+@@ -2588,7 +2593,10 @@ public class ServerGamePacketListenerImpl
  
      private void performSignedChatCommand(final ServerboundChatCommandSignedPacket packet, final LastSeenMessages lastSeenMessages) {
          // CraftBukkit start

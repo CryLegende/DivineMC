@@ -22,10 +22,10 @@ Example config in paper-world-defaults.yml:
 ```
 
 diff --git a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-index 2bbf17f0bb5d2dfc3fe524c0d477b44e8753ebb2..c6fc003672a84fda5b28b2c431bc13783ef17cb2 100644
+index 7ccd99800c2655f0c235c663e0938524fde9c0d6..b1429f1dd1e3bf7f9f61503a9af564825b0c10d2 100644
 --- a/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
 +++ b/src/main/java/io/papermc/paper/configuration/WorldConfiguration.java
-@@ -333,6 +333,17 @@ public class WorldConfiguration extends ConfigurationPart {
+@@ -377,6 +377,17 @@ public class WorldConfiguration extends ConfigurationPart {
                  map.put(MobCategory.AMBIENT, 1);
              });
  

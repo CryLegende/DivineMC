@@ -18,10 +18,10 @@ index b18e14f2e41c879178587fec00d8e2c4b743035d..14bfc5ac5031a69b44d7b452be98cda5
          new java.util.concurrent.LinkedBlockingQueue<>(),
          new com.google.common.util.concurrent.ThreadFactoryBuilder()
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index ecb0efca78e3cffbd6e3e2c1846b1224c5f4a092..ae17f69dc90a953abd647942b601e9ef52bcce2b 100644
+index 3b305c159ccd8e902f91bf097eb5f5f827872fcb..377c6964161f0e66fc7eb563e5262644b71e6e7b 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -2912,8 +2912,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2907,8 +2907,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
      }
  
@@ -36,7 +36,7 @@ index ecb0efca78e3cffbd6e3e2c1846b1224c5f4a092..ae17f69dc90a953abd647942b601e9ef
  
      public ChatDecorator getChatDecorator() {
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 9bbc6496293e50a69a4a1907e2f20ac3fcd0da23..8b9785737a6fdd8ca963b25b5d16e6ccc4b3d270 100644
+index 5632aac66d35d835442656da268472764f028c4b..016f581a792f76e53b2997d9994e119b8a3c2337 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -883,8 +883,11 @@ public class ServerGamePacketListenerImpl

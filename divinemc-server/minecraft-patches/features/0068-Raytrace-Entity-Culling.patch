@@ -10,10 +10,10 @@ improves client FPS and blinds entity-ESP cheats (e.g. freecam/x-ray style hacks
 cannot see mobs, players or items through walls anymore).
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 12fff24ffc8d71d90e7d143d48e7f0adec81f84c..6fd4a48d4b47766d254336e18e7676138d192bf2 100644
+index a797eb8a0141dce899573f64a66fc2d3c0d2348d..43b0e0b290d8f137b2560c10a8348877b555aee2 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -1519,6 +1519,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -1555,6 +1555,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  && this.entity.broadcastToPlayer(player)
                  && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x(), this.entity.chunkPosition().z());
              // Paper end - Configurable entity tracking range by Y
@@ -22,7 +22,7 @@ index 12fff24ffc8d71d90e7d143d48e7f0adec81f84c..6fd4a48d4b47766d254336e18e767613
              if (visibleToPlayer && !player.getBukkitEntity().canSeeChunkMapUpdatePlayer(this.entity.getBukkitEntity())) { // Paper - only consider hits // DivineMC - SparklyPaper: Optimize "canSee" checks
                  visibleToPlayer = false;
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index c6f66faf8b650e093c93f220bc1697dcfda530bb..05a17b64c9fa3580caa15181c95134d3207864d8 100644
+index 5a336902884a5234eead7b355b7786d4d93c23ef..2a50519eaa07db72a560191352bb587193ed16a3 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
 @@ -448,6 +448,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
@@ -40,7 +40,7 @@ index c6f66faf8b650e093c93f220bc1697dcfda530bb..05a17b64c9fa3580caa15181c95134d3
 +            org.bxteam.divinemc.culling.EntityCullingManager.tickPlayer(this); // DivineMC - Raytrace Entity Culling
              if (this.valid && (!this.isSpectator() || !this.touchingUnloadedChunk())) { // Paper - don't tick dead players that are not in the world currently (pending respawn)
                  super.tick();
-                 if (!this.containerMenu.stillValid(this)) {
+                 if (!this.containerMenu.stillValidWithApi(this)) { // Paper - InventoryViewBuilder#validator
 diff --git a/net/minecraft/world/entity/EntityType.java b/net/minecraft/world/entity/EntityType.java
 index 4a2d65ef911b0ae216c0bcebff2a9203591f4b71..2796770c759aaf31eabc9ac02f777d58ef382b99 100644
 --- a/net/minecraft/world/entity/EntityType.java

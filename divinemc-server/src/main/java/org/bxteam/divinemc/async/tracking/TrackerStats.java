@@ -27,9 +27,28 @@ public final class TrackerStats {
     private long pairs;
     private long pairingChanges;
     private long tickThreadSends;
+    private long pendingScan;
+    private long pendingApply;
+    private int pendingEntities;
+    private long pendingPairs;
+    private int pendingPairingChanges;
 
-    public void add(final ServerLevel level, final long scan, final long apply, final long send, final long tickThread,
-                    final int entities, final long pairs, final int pairingChanges, final int tickThreadSends) {
+    public void scanned(final long scan, final long apply, final int entities, final long pairs, final int pairingChanges) {
+        this.pendingScan = scan;
+        this.pendingApply = apply;
+        this.pendingEntities = entities;
+        this.pendingPairs = pairs;
+        this.pendingPairingChanges = pairingChanges;
+    }
+
+    public void sent(final ServerLevel level, final long send, final long tickThread, final int tickThreadSends) {
+        this.add(level, this.pendingScan, this.pendingApply, send, tickThread, this.pendingEntities, this.pendingPairs, this.pendingPairingChanges, tickThreadSends);
+        this.pendingScan = this.pendingApply = this.pendingPairs = 0L;
+        this.pendingEntities = this.pendingPairingChanges = 0;
+    }
+
+    private void add(final ServerLevel level, final long scan, final long apply, final long send, final long tickThread,
+                     final int entities, final long pairs, final int pairingChanges, final int tickThreadSends) {
         final long tick = scan + apply + send + tickThread;
         this.ticks++;
         this.total += tick;

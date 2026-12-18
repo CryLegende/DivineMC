@@ -5,10 +5,10 @@ Subject: [PATCH] Configuration
 
 
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index 542d143a87bf86d38771af44ff2497405a83243e..dabba39c7b95278e71c2bff4590a1112d18eedb0 100644
+index b1bcb96c42085692c766172ad3565a22adbdde64..16eae811773a93047d18f92fb55cbf5ccb82e8de 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -234,6 +234,8 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -235,6 +235,8 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
              this.setLocalIp(properties.serverIp);
          }
  
@@ -17,7 +17,7 @@ index 542d143a87bf86d38771af44ff2497405a83243e..dabba39c7b95278e71c2bff4590a1112
          // Paper start - initialize global and world-defaults configuration; has to be before CraftServer
          this.paperConfigurations.initializeGlobalConfiguration(this);
          this.paperConfigurations.initializeWorldDefaultsConfiguration(this.registryAccess());
-@@ -262,6 +264,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+@@ -264,6 +266,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
          }
          org.purpurmc.purpur.PurpurConfig.registerCommands();
          // Purpur end - Purpur config files

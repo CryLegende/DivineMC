@@ -5,7 +5,7 @@ Subject: [PATCH] SkyHand: Hide the equipment of invisible players
 
 
 diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
-index ce57a67a2154bb3e313c2a88cd2a2b326b020dab..aa8511dde58d35394950ece0c557e9ac02388824 100644
+index 831edbed588728291720c960aeda89312a968d2b..ae6b77b80da3182ce54bb1f62a1958e9432f4bd9 100644
 --- a/net/minecraft/server/level/ServerEntity.java
 +++ b/net/minecraft/server/level/ServerEntity.java
 @@ -75,6 +75,7 @@ public class ServerEntity {
@@ -24,7 +24,7 @@ index ce57a67a2154bb3e313c2a88cd2a2b326b020dab..aa8511dde58d35394950ece0c557e9ac
      }
  
      public void sendChanges() {
-@@ -299,6 +301,7 @@ public class ServerEntity {
+@@ -301,6 +303,7 @@ public class ServerEntity {
              this.entity.needsSync = false;
          }
  
@@ -32,7 +32,7 @@ index ce57a67a2154bb3e313c2a88cd2a2b326b020dab..aa8511dde58d35394950ece0c557e9ac
          this.tickCount++;
          if (this.entity.syncVelocity) {
              // CraftBukkit start - Create PlayerVelocity event
-@@ -550,10 +553,11 @@ public class ServerEntity {
+@@ -547,10 +550,11 @@ public class ServerEntity {
  
          if (this.entity instanceof LivingEntity livingEntity) {
              List<Pair<EquipmentSlot, ItemStack>> slots = new ArrayList<>();
