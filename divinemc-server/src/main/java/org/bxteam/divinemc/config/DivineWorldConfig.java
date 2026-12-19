@@ -58,6 +58,27 @@ public class DivineWorldConfig {
         return DivineConfig.config.getInt("world-settings." + this.worldName + "." + path, DivineConfig.config.getInt("world-settings.default." + path));
     }
 
+    public java.util.List<String> getStringList(String path, java.util.List<String> def, String... comments) {
+        DivineConfig.config.addDefault("world-settings.default." + path, def);
+        if (comments.length > 0) DivineConfig.config.setComment("world-settings.default." + path, String.join("\n", comments));
+        String own = "world-settings." + this.worldName + "." + path;
+        return DivineConfig.config.contains(own) ? DivineConfig.config.getStringList(own) : DivineConfig.config.getStringList("world-settings.default." + path);
+    }
+
+    public boolean emptyChunksSkipSaving = false;
+    public boolean emptyChunksGuard = false;
+    public java.util.Set<String> emptyChunksIgnoredData = java.util.Set.of();
+    private void emptyChunks() {
+        emptyChunksSkipSaving = getBoolean("chunks.empty-chunks.skip-saving", emptyChunksSkipSaving,
+            "For worlds that are void by design (skyblock island worlds, void lobbies). An empty chunk (only air, the",
+            "biome the generator gives, no block entity, no scheduled tick, no structure, no plugin data except the keys",
+            "below) is not written to disk and an older copy is deleted: it is generated again on the next load.");
+        emptyChunksGuard = getBoolean("chunks.empty-chunks.guard", emptyChunksGuard,
+            "Logs an error, at most once a minute, when the generator of this world makes chunks with blocks.");
+        emptyChunksIgnoredData = java.util.Set.copyOf(getStringList("chunks.empty-chunks.ignored-plugin-data", java.util.List.of(),
+            "Plugin data keys (namespace:key) a chunk may carry and still count as empty, e.g. a marker a plugin puts on every chunk it checked."));
+    }
+
     public boolean snowballCanKnockback = true;
     public boolean disableSnowballSaving = false;
     public boolean eggCanKnockback = true;

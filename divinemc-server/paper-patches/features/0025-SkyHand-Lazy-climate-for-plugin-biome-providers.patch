@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 19 Dec 2026 20:14:58 +0100
+Subject: [PATCH] SkyHand: Lazy climate for plugin biome providers
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/generator/CustomWorldChunkManager.java b/src/main/java/org/bukkit/craftbukkit/generator/CustomWorldChunkManager.java
+index af76fdfe7bbfb008b76fe9543a7f76a5a8689e9c..bc130d329014d6c9fa6983235dff637609590ff7 100644
+--- a/src/main/java/org/bukkit/craftbukkit/generator/CustomWorldChunkManager.java
++++ b/src/main/java/org/bukkit/craftbukkit/generator/CustomWorldChunkManager.java
+@@ -44,7 +44,7 @@ public class CustomWorldChunkManager extends BiomeSource {
+     public NoiseBiomeResolver createResolver(final Climate.Sampler sampler) {
+         return (quartX, quartY, quartZ) -> {
+             Holder<net.minecraft.world.level.biome.Biome> biome = CraftBiome.bukkitToMinecraftHolder(
+-                this.biomeProvider.getBiome(this.worldInfo, QuartPos.toBlock(quartX), QuartPos.toBlock(quartY), QuartPos.toBlock(quartZ), CraftBiomeParameterPoint.createBiomeParameterPoint(sampler, sampler.sample(quartX, quartY, quartZ)))
++                this.biomeProvider.getBiome(this.worldInfo, QuartPos.toBlock(quartX), QuartPos.toBlock(quartY), QuartPos.toBlock(quartZ), new org.bxteam.divinemc.chunk.LazyBiomeParameterPoint(sampler, quartX, quartY, quartZ) /* DivineMC - SkyHand: climate sampled only when the provider reads it */)
+             );
+             Preconditions.checkArgument(biome != null, "Cannot set the biome to %s", biome);
+             return biome;

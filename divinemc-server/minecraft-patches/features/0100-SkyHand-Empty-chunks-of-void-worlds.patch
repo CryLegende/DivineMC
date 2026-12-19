@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 19 Dec 2026 20:14:58 +0100
+Subject: [PATCH] SkyHand: Empty chunks of void worlds
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
+index 8fe064b66f7b0aaea6280e9948f0ae7b863abf48..a0e26ebe03b133168be44c541f3f1bb77a37af53 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
+@@ -1778,7 +1778,9 @@ public final class NewChunkHolder {
+                     return;
+                 }
+ 
+-                completable.complete(data);
++                // DivineMC start - SkyHand: empty chunks of void worlds are not saved (null deletes the copy on disk)
++                completable.complete(org.bxteam.divinemc.chunk.EmptyChunks.shouldDrop(NewChunkHolder.this.world, data) ? null : data);
++                // DivineMC end - SkyHand: empty chunks of void worlds are not saved
+             };
+ 
+             final PrioritisedExecutor.PrioritisedTask task;
+diff --git a/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java b/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java
+index 939b98428d6fcbfa197d554de0c3a9e6144ed317..b9a2d24749705c2783c8dfe29c9a087adf4d0238 100644
+--- a/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java
++++ b/net/minecraft/world/level/chunk/status/ChunkStatusTasks.java
+@@ -149,6 +149,7 @@ public class ChunkStatusTasks {
+                     Heightmap.copyHeightmap(generatedChunk, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.OCEAN_FLOOR_WG);
+                 }
+ 
++                org.bxteam.divinemc.chunk.EmptyChunks.checkGenerated(level, generatedChunk); // DivineMC - SkyHand: empty chunks of void worlds
+                 return (ChunkAccess)generatedChunk;
+             });
+     }
