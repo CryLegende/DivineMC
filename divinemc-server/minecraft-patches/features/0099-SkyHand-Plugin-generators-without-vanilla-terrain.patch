@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 19 Dec 2026 18:54:12 +0100
+Subject: [PATCH] SkyHand: Plugin generators without vanilla terrain
+
+
+diff --git a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
+index 453a21081f98da29a85347ca3616c2eb128bd127..71858b03ae41be45ae54291e4cd33ee66f524cec 100644
+--- a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
++++ b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
+@@ -252,6 +252,25 @@ public final class NoiseBasedChunkGenerator extends ChunkGenerator {
+         // Paper end - Bukkit chunk generator callbacks
+         NoiseSettings noiseSettings = this.settings.value().noiseSettings().clampToHeightAccessor(chunk.getHeightAccessorForGeneration());
+         // Paper start - Bukkit chunk generator callbacks
++        // DivineMC start - SkyHand: a plugin generator that turns vanilla terrain off gets none (Paper 26.4 regression, PaperMC/Paper#14561)
++        if (customGenerator != null && noiseSettings.height() > 0 && !SharedConstants.debugVoidTerrain(chunk.getPos())) {
++            if (customGenerator.shouldGenerateNoise(chunk)) {
++                return CompletableFuture.supplyAsync(() -> {
++                    this.buildTerrain(chunk, blender, randomState, structureManager, carverBiomeRegion, possibleBiomes, noiseSettings);
++                    customGenerator.fillFromNoise(chunk);
++                    customGenerator.buildSurface(chunk);
++                    customGenerator.applyCarvers(chunk);
++                    return chunk;
++                }, Runnable::run);
++            }
++            return CompletableFuture.supplyAsync(() -> {
++                customGenerator.fillFromNoise(chunk);
++                customGenerator.buildSurface(chunk);
++                customGenerator.applyCarvers(chunk);
++                return chunk;
++            }, io.papermc.paper.FeatureHooks.getWorldgenExecutor());
++        }
++        // DivineMC end - SkyHand: a plugin generator that turns vanilla terrain off gets none
+         if (customGenerator != null && (noiseSettings.height() <= 0 || SharedConstants.debugVoidTerrain(chunk.getPos()))) {
+             return CompletableFuture.supplyAsync(() -> {
+                 customGenerator.fillFromNoise(chunk);
