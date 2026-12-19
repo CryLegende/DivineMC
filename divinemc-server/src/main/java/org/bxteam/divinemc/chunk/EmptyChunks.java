@@ -35,7 +35,9 @@ public final class EmptyChunks {
     /** Root keys that never carry content worth keeping. */
     private static final Set<String> HARMLESS = Set.of(
         "DataVersion", "xPos", "yPos", "zPos", "status", "LastUpdate", "InhabitedTime", "isLightOn", "Heightmaps",
-        "Paper.FailedSpawnAttempts", "starlight.light_version", "carving_mask"
+        "Paper.FailedSpawnAttempts", "starlight.light_version", "carving_mask",
+        // markers of chunks from older versions: they only steer how new terrain meets old terrain, an empty world has none
+        "blending_data", "below_zero_retrogen", "retrogen", "UpgradeData"
     );
 
     private static final LongAdder DROPPED = new LongAdder();
