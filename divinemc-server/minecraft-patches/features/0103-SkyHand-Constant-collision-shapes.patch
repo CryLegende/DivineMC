@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 23 Dec 2026 03:49:11 +0100
+Subject: [PATCH] SkyHand: Constant collision shapes
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java b/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
+index 11d4f2d5caba52b492b8e130faa4701f3980b0f1..5dcaa5475308b824840ccf1c0be14df7f09f4eca 100644
+--- a/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
++++ b/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
+@@ -1997,7 +1997,7 @@ public final class CollisionUtil {
+ 
+                                 final BlockState blockData = blocks.get(localBlockIndex);
+ 
+-                                if (((CollisionBlockState)blockData).moonrise$emptyContextCollisionShape()) {
++                                if (((CollisionBlockState)blockData).moonrise$emptyContextCollisionShape() && (!useEntityCollisionShape || blockData.isAir())) { // SkyHand - Read constant collision shapes from the state - an experimental minecart looks at the rails
+                                     continue;
+                                 }
+ 
+diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
+index 9180a19fabb9c3318f9e147dbbac3ca5c5b7df78..5ed984ac15ee16e08d7bb45d903d807717ba9ba9 100644
+--- a/net/minecraft/world/level/block/state/BlockBehaviour.java
++++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
+@@ -609,6 +609,14 @@ public abstract class BlockBehaviour implements FeatureElement, net.caffeinemc.m
+             if (this.cachedBlockData == null) this.cachedBlockData = org.bukkit.craftbukkit.block.data.CraftBlockData.createData(this.asState());
+             return (org.bukkit.craftbukkit.block.data.CraftBlockData) this.cachedBlockData.clone();
+         }
++
++        // SkyHand start - No block data copy per physics event
++        /** The cached block data itself: only for code that never changes it nor hands it out. */
++        public org.bukkit.craftbukkit.block.data.CraftBlockData skyhand$sharedBlockData() {
++            if (this.cachedBlockData == null) this.cachedBlockData = org.bukkit.craftbukkit.block.data.CraftBlockData.createData(this.asState());
++            return this.cachedBlockData;
++        }
++        // SkyHand end - No block data copy per physics event
+         // Paper end - Perf: impl cached craft block data, lazy load to fix issue with loading at the wrong time
+ 
+         private boolean calculateSolid() {
+@@ -671,14 +679,14 @@ public abstract class BlockBehaviour implements FeatureElement, net.caffeinemc.m
+                 if (this.isAir()) {
+                     this.constantCollisionShape = Shapes.empty();
+                 } else {
+-                    this.constantCollisionShape = null;
++                    this.constantCollisionShape = org.bxteam.divinemc.util.ContextFreeShapes.collisionShape(this.asState()); // SkyHand - Read constant collision shapes from the state
+                 }
+                 this.occludesFullBlock = ((ca.spottedleaf.moonrise.patches.collisions.shape.CollisionVoxelShape)collisionShape).moonrise$occludesFullBlock();
+                 this.emptyCollisionShape = collisionShape.isEmpty();
+                 this.emptyConstantCollisionShape = this.constantCollisionShape != null && this.constantCollisionShape.isEmpty();
+                 // init caches
+                 initCaches(collisionShape, true);
+-                if (this.constantCollisionShape != null) {
++                if (this.constantCollisionShape != null && this.constantCollisionShape != collisionShape) { // SkyHand - Read constant collision shapes from the state
+                     initCaches(this.constantCollisionShape, true);
+                 }
+             } else {

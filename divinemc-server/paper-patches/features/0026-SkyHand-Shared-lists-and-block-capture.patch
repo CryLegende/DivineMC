@@ -1,0 +1,342 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 23 Dec 2026 03:49:12 +0100
+Subject: [PATCH] SkyHand: Shared lists and block capture
+
+
+diff --git a/src/main/java/ca/spottedleaf/moonrise/common/list/IteratorSafeOrderedReferenceSet.java b/src/main/java/ca/spottedleaf/moonrise/common/list/IteratorSafeOrderedReferenceSet.java
+index 39d22b9b4e8a48b7b42a9cd7f94680ec185e7dda..7f1673b30e225e65b71487e610e9387cc8e22043 100644
+--- a/src/main/java/ca/spottedleaf/moonrise/common/list/IteratorSafeOrderedReferenceSet.java
++++ b/src/main/java/ca/spottedleaf/moonrise/common/list/IteratorSafeOrderedReferenceSet.java
+@@ -98,7 +98,9 @@ public final class IteratorSafeOrderedReferenceSet<E> {
+         return 1.0 - ((double)this.indexMap.size() / (double)this.listSize);
+     }
+ 
+-    public int createRawIterator() {
++    // SkyHand - the mob spawning thread iterates while region threads add and remove: opening and closing an iterator take the
++    // same lock as add and remove, so the list is never compacted by two threads, nor under an iterator that just opened
++    public synchronized int createRawIterator() { // SkyHand
+         this.iteratorCount.incrementAndGet(); // DivineMC - Pufferfish: Optimize mob spawning
+         if (this.indexMap.isEmpty()) {
+             return Integer.MAX_VALUE;
+@@ -119,7 +121,7 @@ public final class IteratorSafeOrderedReferenceSet<E> {
+         return Integer.MAX_VALUE;
+     }
+ 
+-    public void finishRawIterator() {
++    public synchronized void finishRawIterator() { // SkyHand
+         if (this.iteratorCount.decrementAndGet() == 0) { // DivineMC - Pufferfish: Optimize mob spawning
+             if (this.getFragFactor() >= this.maxFragFactor) {
+                 this.defrag();
+@@ -234,7 +236,7 @@ public final class IteratorSafeOrderedReferenceSet<E> {
+         return this.iterator(0);
+     }
+ 
+-    public IteratorSafeOrderedReferenceSet.Iterator<E> iterator(final int flags) {
++    public synchronized IteratorSafeOrderedReferenceSet.Iterator<E> iterator(final int flags) { // SkyHand
+         this.iteratorCount.incrementAndGet(); // DivineMC - Pufferfish: Optimize mob spawning
+         return new BaseIterator<>(this, true, (flags & ITERATOR_FLAG_SEE_ADDITIONS) != 0 ? Integer.MAX_VALUE : this.listSize);
+     }
+@@ -279,7 +281,7 @@ public final class IteratorSafeOrderedReferenceSet<E> {
+ 
+             final E[] elements = this.set.listElements;
+             int index, len;
+-            for (index = this.nextIndex, len = Math.min(this.maxIndex, this.set.listSize); index < len; ++index) {
++            for (index = this.nextIndex, len = Math.min(Math.min(this.maxIndex, this.set.listSize), elements.length); index < len; ++index) { // SkyHand - another thread may just have grown the list
+                 final E element = elements[index];
+                 if (element != null) {
+                     this.pendingValue = element;
+diff --git a/src/main/java/ca/spottedleaf/moonrise/common/list/ReferenceList.java b/src/main/java/ca/spottedleaf/moonrise/common/list/ReferenceList.java
+index 31038feaf9388384edb42d7bea12fca47928c7be..ea200098ff35116a6afc2fa5ea34de6baff28711 100644
+--- a/src/main/java/ca/spottedleaf/moonrise/common/list/ReferenceList.java
++++ b/src/main/java/ca/spottedleaf/moonrise/common/list/ReferenceList.java
+@@ -1,33 +1,165 @@
+ package ca.spottedleaf.moonrise.common.list;
+ 
+-// DivineMC start - Optimize Moonrise
+-import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
+-import it.unimi.dsi.fastutil.objects.ReferenceLists;
+-
++// SkyHand start - Moonrise's identity set again, safe for region threads
++import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+ import java.util.Arrays;
++import java.util.Iterator;
++import java.util.NoSuchElementException;
++
++/**
++ * Moonrise's list: an identity set backed by an array, with add, remove and contains in constant time. DivineMC had turned
++ * it into a synchronized array list: remove searched the whole list (every loaded chunk or tracked entity of the world),
++ * an element could be there twice, and copy() returned an empty list.
++ * <p>
++ * Changes are made under the list's lock. Readers of the array and the size take no lock, as the tick threads read them all
++ * the time: a reader racing with a change may see the element at its old or new place, or a null at the end.
++ */
++public final class ReferenceList<E> implements Iterable<E> {
++
++    private static final Object[] EMPTY_LIST = new Object[0];
++
++    private final Reference2IntOpenHashMap<E> referenceToIndex;
++    private volatile E[] references;
++    private volatile int count;
++
++    @SuppressWarnings("unchecked")
++    public ReferenceList() {
++        this((E[]) EMPTY_LIST);
++    }
+ 
+-public class ReferenceList<E> extends ReferenceLists.SynchronizedList<E> {
+-    public ReferenceList(E[] elements) {
+-        super(new RefListInner<>(elements));
++    public ReferenceList(final E[] referenceArray) {
++        this.references = referenceArray;
++        this.referenceToIndex = new Reference2IntOpenHashMap<>(2, 0.8f);
++        this.referenceToIndex.defaultReturnValue(Integer.MIN_VALUE);
+     }
+ 
+-    public synchronized E[] getRawDataUnchecked() {
+-        return ((RefListInner<E>) this.list).getRawDataUnchecked();
++    private ReferenceList(final E[] references, final int count, final Reference2IntOpenHashMap<E> referenceToIndex) {
++        this.references = references;
++        this.count = count;
++        this.referenceToIndex = referenceToIndex;
+     }
+ 
+     public synchronized ReferenceList<E> copy() {
+-        final RefListInner<E> inner = (RefListInner<E>) this.list;
+-        return new ReferenceList<>(Arrays.copyOf(inner.getRawDataUnchecked(), inner.size()));
++        return new ReferenceList<>(this.references.clone(), this.count, this.referenceToIndex.clone());
+     }
+ 
+-    public static class RefListInner<A> extends ReferenceArrayList<A> {
+-        public RefListInner(A[] elements) {
+-            super(elements, true);
++    public int size() {
++        return this.count;
++    }
++
++    public boolean isEmpty() {
++        return this.count == 0;
++    }
++
++    public synchronized boolean contains(final E obj) {
++        return this.referenceToIndex.containsKey(obj);
++    }
++
++    public synchronized boolean remove(final E obj) {
++        final int index = this.referenceToIndex.removeInt(obj);
++        if (index == Integer.MIN_VALUE) {
++            return false;
++        }
++
++        // move the object at the end to this index
++        final E[] list = this.references;
++        final int endIndex = this.count - 1;
++        this.count = endIndex;
++        final E end = list[endIndex];
++        if (index != endIndex) {
++            // not empty after this call
++            this.referenceToIndex.put(end, index); // update index
++        }
++        list[index] = end;
++        list[endIndex] = null;
++
++        return true;
++    }
++
++    public synchronized boolean add(final E obj) {
++        final int count = this.count;
++        final int currIndex = this.referenceToIndex.putIfAbsent(obj, count);
++
++        if (currIndex != Integer.MIN_VALUE) {
++            return false; // already in this list
++        }
++
++        E[] list = this.references;
++
++        if (list.length == count) {
++            // resize required
++            this.references = list = Arrays.copyOf(list, (int) Math.max(4L, count * 2L)); // overflow results in negative
+         }
+ 
+-        public A[] getRawDataUnchecked() {
+-            return this.a;
++        list[count] = obj;
++        this.count = count + 1;
++
++        return true;
++    }
++
++    public E getChecked(final int index) {
++        final int count = this.count;
++        if (index < 0 || index >= count) {
++            throw new IndexOutOfBoundsException("Index: " + index + " is out of bounds, size: " + count);
+         }
++        return this.references[index];
++    }
++
++    public E getUnchecked(final int index) {
++        return this.references[index];
++    }
++
++    public Object[] getRawData() {
++        return this.references;
++    }
++
++    /** At least as long as {@link #size()} when size() was read first. */
++    public E[] getRawDataUnchecked() {
++        return this.references;
++    }
++
++    public synchronized E[] toArray(final E[] type) {
++        return Arrays.copyOf(this.references, this.count, (Class<? extends E[]>) type.getClass());
++    }
++
++    public synchronized void clear() {
++        this.referenceToIndex.clear();
++        Arrays.fill(this.references, 0, this.count, null);
++        this.count = 0;
++    }
++
++    @Override
++    public Iterator<E> iterator() {
++        return new Iterator<>() {
++            private E lastRet;
++            private int current;
++
++            @Override
++            public boolean hasNext() {
++                return this.current < ReferenceList.this.count;
++            }
++
++            @Override
++            public E next() {
++                if (this.current >= ReferenceList.this.count) {
++                    throw new NoSuchElementException();
++                }
++                return this.lastRet = ReferenceList.this.references[this.current++];
++            }
++
++            @Override
++            public void remove() {
++                final E lastRet = this.lastRet;
++
++                if (lastRet == null) {
++                    throw new IllegalStateException();
++                }
++                this.lastRet = null;
++
++                ReferenceList.this.remove(lastRet);
++                --this.current;
++            }
++        };
+     }
+ }
+-// DivineMC end - Optimize Moonrise
++// SkyHand end - Moonrise's identity set again, safe for region threads
+diff --git a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
+index 25e43cca408cbcf15576abd1d6bb846a66f8c68a..1088c308bc8414a761235bcd430474d515497be9 100644
+--- a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
++++ b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
+@@ -777,7 +777,7 @@ public class CraftWorld extends CraftRegionAccessor implements World {
+         // DivineMC start - Regionized Chunk Ticking - thread-safe block capture
+         this.world.captureTreeGeneration.set(true);
+         this.world.captureBlockStates.set(true);
+-        java.util.Map<BlockPos, CraftBlockState> capturedBlockStates;
++        java.util.List<CraftBlockState> capturedBlockStates; // SkyHand - the blocks were cleared before being read
+         boolean grownTree;
+         try {
+             grownTree = this.generateTree(loc, type);
+@@ -785,11 +785,13 @@ public class CraftWorld extends CraftRegionAccessor implements World {
+             this.world.captureBlockStates.set(false);
+             this.world.captureTreeGeneration.set(false);
+ 
+-            capturedBlockStates = this.world.capturedBlockStates.get();
+-            capturedBlockStates.clear();
++            // SkyHand start - the blocks were cleared before being read
++            capturedBlockStates = new java.util.ArrayList<>(this.world.capturedBlockStates.get().values());
++            this.world.capturedBlockStates.get().clear();
++            // SkyHand end - the blocks were cleared before being read
+         }
+         if (grownTree) { // Copy block data to delegate
+-            for (CraftBlockState snapshot : capturedBlockStates.values()) {
++            for (CraftBlockState snapshot : capturedBlockStates) { // SkyHand
+                 BlockPos position = snapshot.getPosition();
+                 net.minecraft.world.level.block.state.BlockState oldBlock = this.world.getBlockState(position);
+                 int flags = snapshot.getFlags();
+diff --git a/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java b/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
+index f7a013ef33437f259c24453a5df92ad9efc4c056..9a1c9a4d1a3afeba9a8a91cc8e7e74209cf9ec82 100644
+--- a/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
++++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
+@@ -573,7 +573,7 @@ public class CraftBlock implements Block {
+ 
+         // SPIGOT-6895: Call StructureGrowEvent and BlockFertilizeEvent
+         // DivineMC start - Regionized Chunk Ticking - thread-safe block capture
+-        java.util.Map<net.minecraft.core.BlockPos, CraftBlockState> capturedBlockStates;
++        java.util.List<CraftBlockState> capturedBlockStates; // SkyHand - the blocks were cleared before being read
+         world.captureTreeGeneration.set(true);
+         TreeType treeType;
+         InteractionResult result;
+@@ -582,8 +582,10 @@ public class CraftBlock implements Block {
+         } finally {
+             world.captureTreeGeneration.set(false);
+ 
+-            capturedBlockStates = world.capturedBlockStates.get();
+-            capturedBlockStates.clear();
++            // SkyHand start - the blocks were cleared before being read
++            capturedBlockStates = new java.util.ArrayList<>(world.capturedBlockStates.get().values());
++            world.capturedBlockStates.get().clear();
++            // SkyHand end - the blocks were cleared before being read
+ 
+             // DivineMC start - Parallel world ticking
+             treeType = SaplingBlock.getTreeTypeTL();
+@@ -604,7 +606,7 @@ public class CraftBlock implements Block {
+             Bukkit.getPluginManager().callEvent(event);
+ 
+             if (!event.isCancelled()) {
+-                for (CraftBlockState snapshot : capturedBlockStates.values()) {
++                for (CraftBlockState snapshot : capturedBlockStates) { // SkyHand
+                     snapshot.place(snapshot.getFlags());
+                     world.checkCapturedTreeStateForObserverNotify(this.position, snapshot);
+                 }
+diff --git a/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java b/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java
+index 6d8a050a17dd9df9d8b49787e3821244e8e2b545..2cd1df357a6b5ac336a6043b4e4044e17690e33a 100644
+--- a/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java
++++ b/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java
+@@ -42,14 +42,22 @@ public final class CraftScoreboardManager implements ScoreboardManager {
+         CraftScoreboard scoreboard = new CraftScoreboard(new ServerScoreboard(this.server));
+         if (io.papermc.paper.configuration.GlobalConfiguration.get().scoreboards.trackPluginScoreboards) {
+             scoreboard.registeredGlobally = true;
+-            this.scoreboards.add(scoreboard);
++            // SkyHand start - kills and statistics walk this collection from several threads
++            synchronized (this.scoreboards) {
++                this.scoreboards.add(scoreboard);
++            }
++            // SkyHand end - kills and statistics walk this collection from several threads
+         }
+         return scoreboard;
+     }
+ 
+     public void registerScoreboardForVanilla(CraftScoreboard scoreboard) {
+         org.spigotmc.AsyncCatcher.catchOp("scoreboard registration");
+-        this.scoreboards.add(scoreboard);
++        // SkyHand start - kills and statistics walk this collection from several threads
++        synchronized (this.scoreboards) {
++            this.scoreboards.add(scoreboard);
++        }
++        // SkyHand end - kills and statistics walk this collection from several threads
+     }
+ 
+     public CraftScoreboard getPlayerBoard(CraftPlayer player) {
+@@ -98,8 +106,12 @@ public final class CraftScoreboardManager implements ScoreboardManager {
+ 
+     // CraftBukkit method
+     public void forAllObjectives(ObjectiveCriteria criteria, ScoreHolder holder, Consumer<ScoreAccess> consumer) {
++        // SkyHand start - kills and statistics walk this collection from several threads
++        synchronized (this.scoreboards) {
+         for (CraftScoreboard scoreboard : this.scoreboards) {
+             scoreboard.getHandle().forAllObjectives(criteria, holder, consumer);
+         }
++        }
++        // SkyHand end - kills and statistics walk this collection from several threads
+     }
+ }

@@ -33,6 +33,7 @@ public final class AsyncPath extends Path {
     private static volatile long lastWarnMillis = System.currentTimeMillis();
 
     private volatile boolean ready = false;
+    private volatile boolean failed = false; // SkyHand - upstream b747337: a failed path is computed again on the tick thread
 
     private final ArrayList<Consumer<Path>> postProcessingCallbacks = new ArrayList<>(0);
     private final Set<BlockPos> targetPositions;
@@ -80,7 +81,8 @@ public final class AsyncPath extends Path {
                 if (throwable instanceof TimeoutException) {
                     LOGGER.warn("Async pathfinding timed out after 60 seconds", throwable);
                 } else {
-                    LOGGER.warn("Error during async pathfinding", throwable);
+                    LOGGER.warn("Error during async pathfinding, computing on the tick thread", throwable);
+                    this.failed = true; // SkyHand - upstream b747337
                 }
                 return null;
             });
@@ -142,6 +144,13 @@ public final class AsyncPath extends Path {
             complete(computed);
             return true;
         }
+
+        // SkyHand start - upstream b747337
+        if (this.failed) {
+            process();
+            return true;
+        }
+        // SkyHand end - upstream b747337
 
         return false;
     }

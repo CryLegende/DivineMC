@@ -69,6 +69,8 @@ public final class PluginEventGuard {
         private final boolean parallel;
         private final String reason;
         private final ReentrantLock lock = new ReentrantLock();
+        /** When a wait for this lock last ended in vain (see call). */
+        private volatile long lastTimeout = System.nanoTime() - TimeUnit.HOURS.toNanos(1);
         private final LongAdder calls = new LongAdder();
         private final LongAdder contended = new LongAdder();
         private final LongAdder waitNanos = new LongAdder();
@@ -244,6 +246,9 @@ public final class PluginEventGuard {
                 if (handler != null) {
                     handler.nested.increment();
                 }
+            } else if (System.nanoTime() - entry.lastTimeout < TimeUnit.MILLISECONDS.toNanos(DivineConfig.AsyncCategory.pluginGuardTimeoutMs)) {
+                // a wait for this lock has just ended in vain: a series of events (one per loaded chunk) must not add its waits up
+                entry.timeouts.increment();
             } else {
                 final long start = System.nanoTime();
                 try {
@@ -256,6 +261,7 @@ public final class PluginEventGuard {
                     handler.waitNanos.add(System.nanoTime() - start);
                 }
                 if (!locked) {
+                    entry.lastTimeout = System.nanoTime();
                     entry.timeouts.increment();
                     warnTimeout(entry, event);
                 }

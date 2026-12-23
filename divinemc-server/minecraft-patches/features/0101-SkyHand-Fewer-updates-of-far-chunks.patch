@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 23 Dec 2026 03:49:10 +0100
+Subject: [PATCH] SkyHand: Fewer updates of far chunks
+
+
+diff --git a/net/minecraft/server/level/ChunkHolder.java b/net/minecraft/server/level/ChunkHolder.java
+index 08a958afee170691f24f0045ec8e8ee459078f54..75d7807f24da6fc7ec98c0a9ef5beb6ed8e9af70 100644
+--- a/net/minecraft/server/level/ChunkHolder.java
++++ b/net/minecraft/server/level/ChunkHolder.java
+@@ -53,6 +53,32 @@ public class ChunkHolder extends GenerationChunkHolder implements ca.spottedleaf
+         return (ChunkMap)this.playerProvider;
+     }
+ 
++    // SkyHand start - Fewer updates of far chunks
++    private org.bxteam.divinemc.chunk.@Nullable FarChunkUpdates skyhand$farUpdates;
++
++    private boolean skyhand$splitByDistance(final ServerLevel level) {
++        if (!org.bxteam.divinemc.config.DivineConfig.NetworkCategory.farChunkUpdatesEnabled) {
++            return false;
++        }
++        final int count = this.playersSentChunkTo.size(); // before the array, which is then at least as long
++        final ServerPlayer[] players = this.playersSentChunkTo.getRawDataUnchecked();
++        if (this.skyhand$farUpdates == null) {
++            if (!org.bxteam.divinemc.chunk.FarChunkUpdates.appliesTo(players, count, this.pos)) {
++                return false;
++            }
++            this.skyhand$farUpdates = new org.bxteam.divinemc.chunk.FarChunkUpdates(this);
++        }
++        if (this.skyhand$farUpdates.split(players, count, level, this.changedBlocksPerSection, this.hasChangedSections, this.skyChangedLightSectionFilter, this.blockChangedLightSectionFilter)) {
++            level.getChunkSource().skyhand$addFarUpdates(this);
++        }
++        return true;
++    }
++
++    public final boolean skyhand$flushFarUpdates(final ServerLevel level) {
++        return this.skyhand$farUpdates == null || this.skyhand$farUpdates.flush(level);
++    }
++    // SkyHand end - Fewer updates of far chunks
++
+     @Override
+     public final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder moonrise$getRealChunkHolder() {
+         return this.newChunkHolder;
+@@ -275,8 +301,9 @@ public class ChunkHolder extends GenerationChunkHolder implements ca.spottedleaf
+     public void broadcastChanges(final LevelChunk chunk) {
+         if (this.hasChangesToBroadcast()) {
+             Level level = chunk.getLevel();
++            final boolean skyhand$byDistance = this.skyhand$splitByDistance((ServerLevel) level); // SkyHand - Fewer updates of far chunks
+             if (!this.skyChangedLightSectionFilter.isEmpty() || !this.blockChangedLightSectionFilter.isEmpty()) {
+-                List<ServerPlayer> borderPlayers = this.moonrise$getPlayers(true); // Paper - rewrite chunk system
++                List<ServerPlayer> borderPlayers = skyhand$byDistance ? this.skyhand$farUpdates.lightPlayers() : this.moonrise$getPlayers(true); // Paper - rewrite chunk system // SkyHand - Fewer updates of far chunks
+                 if (!borderPlayers.isEmpty()) {
+                     ClientboundLightUpdatePacket lightPacket = new ClientboundLightUpdatePacket(
+                         chunk.getPos(), this.lightEngine, this.skyChangedLightSectionFilter, this.blockChangedLightSectionFilter
+@@ -289,7 +316,7 @@ public class ChunkHolder extends GenerationChunkHolder implements ca.spottedleaf
+             }
+ 
+             if (this.hasChangedSections) {
+-                List<ServerPlayer> players = this.moonrise$getPlayers(false); // Paper - rewrite chunk system
++                List<ServerPlayer> players = skyhand$byDistance ? this.skyhand$farUpdates.blockPlayers() : this.moonrise$getPlayers(false); // Paper - rewrite chunk system // SkyHand - Fewer updates of far chunks
+ 
+                 for (int sectionIndex = 0; sectionIndex < this.changedBlocksPerSection.length; sectionIndex++) {
+                     ShortSet changedBlocks = this.changedBlocksPerSection[sectionIndex];
+@@ -315,10 +342,12 @@ public class ChunkHolder extends GenerationChunkHolder implements ca.spottedleaf
+ 
+                 this.hasChangedSections = false;
+             }
++            if (skyhand$byDistance) this.skyhand$farUpdates.forgetReceivers(); // SkyHand - Fewer updates of far chunks
+         }
+     }
+ 
+-    private void broadcastBlockEntityIfNeeded(final List<ServerPlayer> players, final Level level, final BlockPos pos, final BlockState state) {
++    public void broadcastBlockEntityIfNeeded( // SkyHand - Fewer updates of far chunks - public
++        final List<ServerPlayer> players, final Level level, final BlockPos pos, final BlockState state) {
+         if (state.hasBlockEntity()) {
+             this.broadcastBlockEntity(players, level, pos);
+         }
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index af79e606e17dd6c02c19ffd49e31fe5cdb081560..20789193609f2ce78e59accb181c838bdb71cc72 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -108,7 +108,21 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     @Override
+     public void moonrise$chunkHolderUnload(final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder) {
+         this.chunkHoldersToBroadcast.remove(chunkHolder.vanillaChunkHolder);
++        // SkyHand start - Fewer updates of far chunks
++        synchronized (this.chunkHoldersToBroadcast) {
++            this.skyhand$farUpdates.remove(chunkHolder.vanillaChunkHolder);
++        }
++        // SkyHand end - Fewer updates of far chunks
++    }
++
++    // SkyHand start - Fewer updates of far chunks
++    private final it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet<ChunkHolder> skyhand$farUpdates = new it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet<>(); // guarded by chunkHoldersToBroadcast
++
++    /** Called while the changed chunks are broadcast: this chunk has changes some players will get later. */
++    void skyhand$addFarUpdates(final ChunkHolder chunkHolder) {
++        this.skyhand$farUpdates.add(chunkHolder);
+     }
++    // SkyHand end - Fewer updates of far chunks
+ 
+     private ChunkAccess syncLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus) {
+         final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler chunkTaskScheduler = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler();
+@@ -602,6 +616,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             }
+ 
+             this.chunkHoldersToBroadcast.clear();
++            this.skyhand$farUpdates.removeIf(chunkHolder -> chunkHolder.skyhand$flushFarUpdates(this.level)); // SkyHand - Fewer updates of far chunks
+         }
+         // DivineMC end - Regionized Chunk Ticking
+         profiler.pop();

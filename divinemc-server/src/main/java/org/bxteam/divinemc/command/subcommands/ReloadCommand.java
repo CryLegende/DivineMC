@@ -39,7 +39,12 @@ public final class ReloadCommand extends DivineSubCommandPermission {
 
         MinecraftServer server = ((CraftServer) sender.getServer()).getServer();
 
-        DivineConfig.init((File) server.options.valueOf("divinemc-settings"));
+        // SkyHand start - an unreadable config file is never replaced by the defaults
+        if (!DivineConfig.reload((File) server.options.valueOf("divinemc-settings"))) {
+            Command.broadcastCommandMessage(sender, Component.text("divinemc.yml cannot be read (see the console): nothing was changed.", RED));
+            return;
+        }
+        // SkyHand end - an unreadable config file is never replaced by the defaults
 
         for (ServerLevel level : server.getAllLevels()) {
             try {

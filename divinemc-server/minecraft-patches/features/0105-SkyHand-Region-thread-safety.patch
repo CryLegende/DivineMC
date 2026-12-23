@@ -1,0 +1,233 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 23 Dec 2026 03:49:12 +0100
+Subject: [PATCH] SkyHand: Region thread safety
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index 1fad610bd7aa88cc96755c4135c665ed56179ff0..c3890f4cdfe27a26493a6ab7089505dbe6276d3d 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -1592,10 +1592,31 @@ public final class ChunkHolderManager {
+         }
+     }
+ 
++    // SkyHand start - one thread at a time changes the status of a level's chunks
++    // Two region threads that load a chunk in the same instant both drained this queue: a chunk queued twice could be handled by
++    // both, and an update dropped. A thread that finds the queue taken leaves its chunks to the thread that has it (which looks
++    // at the queue again after letting go); a thread waiting for a chunk comes back here until the chunk is there. Never a
++    // blocking lock: status changes fire events, whose handlers may themselves wait.
++    private final java.util.concurrent.locks.ReentrantLock fullUpdateLock = new java.util.concurrent.locks.ReentrantLock();
++
+     // only call on tick thread
+     private boolean processPendingFullUpdate() {
+         this.processOffThreadFullUpdates();
+ 
++        final java.util.Deque<NewChunkHolder> pending = this.getData().pendingFullLoadUpdate;
++        boolean ret = false;
++        while (!pending.isEmpty() && this.fullUpdateLock.tryLock()) {
++            try {
++                ret |= this.drainPendingFullUpdates();
++            } finally {
++                this.fullUpdateLock.unlock();
++            }
++        }
++        return ret;
++    }
++    // SkyHand end - one thread at a time changes the status of a level's chunks
++
++    private boolean drainPendingFullUpdates() { // SkyHand
+         final java.util.Deque<NewChunkHolder> pendingFullLoadUpdate = this.getData().pendingFullLoadUpdate; // DivineMC - Optimize Moonrise
+ 
+         boolean ret = false;
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 74d9b6982ac1831e02849308b3d75b2aac54e187..f22ffe9852fb856cc75071e782c23578b3376c08 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -472,7 +472,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         } else {
+             boolean executed = false;
+             for (final ServerLevel world : this.getAllLevels()) {
+-                executed = executed || this.tickLevelMidTickTasks(world);
++                executed |= this.tickLevelMidTickTasks(world); // SkyHand - every world gets its turn, not only the first one with work
+             }
+ 
+             return executed;
+@@ -992,6 +992,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             this.isSaving = true;
+             this.getPlayerList().saveAll(); // Paper - Incremental chunk and player saving; diff on change
+             boolean result = this.saveAllChunks(silent, flush, force);
++            if (flush) org.bxteam.divinemc.util.PlayerDataWriter.awaitAll(); // DivineMC - SkyHand: async player data writes
+             this.warnOnLowDiskSpace();
+             return result;
+         } finally {
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 3ff1cd03a0c92eab0ea261c85b4a98e855db1efb..f8eb5767972694638e7ca4bd17186bdf7f71dbf7 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -857,7 +857,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+         for (int i = 0; i < raw.length; ++i) { // DivineMC - Configurable player spawn tracking range
+             final ServerPlayer player = raw[i];
+             if (player == null) continue; // DivineMC - Configurable player spawn tracking range
+-            if (this.playerIsCloseEnoughForSpawning(player, pos, (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.playerNearChunkDetectionRange^2))) { // Spigot // DivineMC - Configurable player spawn tracking range
++            if (this.playerIsCloseEnoughForSpawning(player, pos, Mth.square((double) org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.playerNearChunkDetectionRange))) { // Spigot // DivineMC - Configurable player spawn tracking range // SkyHand - upstream aefe4a3: ^ is xor
+                 if (ret == null) {
+                     ret = new ArrayList<>(len - i);
+                     ret.add(player);
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 20789193609f2ce78e59accb181c838bdb71cc72..3d19d5bcd4d8013121d227f725165d9d39f1f929 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -593,8 +593,11 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+                             level.paperConfig().entities.spawning.perPlayerMobSpawns
+                         );
+                     } finally {
+-                        objectiterator.finishedIterating();
+-                        spawnCountsReady.set(true); // a failed pass must not stop natural spawning in this level for good
++                        try {
++                            objectiterator.finishedIterating();
++                        } finally {
++                            spawnCountsReady.set(true); // a failed pass must not stop natural spawning in this level for good
++                        }
+                     }
+                 });
+             }
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 7d4446b2bf2164a1b088a87f4cd73a3fd52ec82c..d3c147b3d55d0570fd6b070cfbe5b37573abca41 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2384,7 +2384,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             this.divinemc$regionBlockEvents.set(new RegionBlockEvents(rct, region, queue));
+             try {
+                 while (!queue.isEmpty()) {
+-                    this.divinemc$runBlockEvent(queue.removeFirst(), later);
++                    final BlockEventData eventData = queue.removeFirst();
++                    try {
++                        this.divinemc$runBlockEvent(eventData, later);
++                    } catch (final Throwable throwable) {
++                        // the other block events of this region must still run
++                        org.bxteam.divinemc.async.rct.RegionizedChunkTicking.logBlockFailure("block event", eventData.block(), eventData.pos(), throwable);
++                    }
+                 }
+             } finally {
+                 this.divinemc$regionBlockEvents.remove();
+diff --git a/net/minecraft/server/network/PlayerChunkSender.java b/net/minecraft/server/network/PlayerChunkSender.java
+index 00b52cc21b68ef42b556c1bbbf9e2cb97af73978..2eb5c915b72aa7ad52f630a46c27d41df72162e9 100644
+--- a/net/minecraft/server/network/PlayerChunkSender.java
++++ b/net/minecraft/server/network/PlayerChunkSender.java
+@@ -82,7 +82,7 @@ public class PlayerChunkSender {
+         // Paper start - Anti-Xray
+         final boolean shouldModify = level.chunkPacketBlockController.shouldModify(connection.player, chunk);
+         // DivineMC start - Async Chunk Sending
+-        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.asyncChunkSendingEnabled && !shouldModify) {
++        if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.asyncChunkSendingEnabled && org.bxteam.divinemc.async.AsyncChunkSend.POOL != null && !shouldModify) { // SkyHand - the pool only exists when enabled at startup
+             ClientboundLevelChunkWithLightPacket packet = new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine());
+             connection.send(packet);
+             org.bxteam.divinemc.async.AsyncChunkSend.POOL.execute(() -> {
+diff --git a/net/minecraft/world/RandomSequences.java b/net/minecraft/world/RandomSequences.java
+index a218431bd53512e1073a2df080d522026a541264..1fb367b3e422459c1b2cf2b5f9aa04d5caf2c4d5 100644
+--- a/net/minecraft/world/RandomSequences.java
++++ b/net/minecraft/world/RandomSequences.java
+@@ -42,7 +42,7 @@ public class RandomSequences extends SavedData {
+         this.sequences.putAll(sequences);
+     }
+ 
+-    public RandomSource get(final Identifier key, final long worldSeed) {
++    public synchronized RandomSource get(final Identifier key, final long worldSeed) { // SkyHand - worlds and regions roll loot at the same time
+         RandomSource random = this.sequences.computeIfAbsent(key, rl -> this.createSequence(rl, worldSeed)).random();
+         return new RandomSequences.DirtyMarkingRandomSource(random);
+     }
+@@ -58,7 +58,7 @@ public class RandomSequences extends SavedData {
+         return new RandomSequence(seed, includeSequenceId ? Optional.of(key) : Optional.empty());
+     }
+ 
+-    public void forAllSequences(final BiConsumer<Identifier, RandomSequence> consumer) {
++    public synchronized void forAllSequences(final BiConsumer<Identifier, RandomSequence> consumer) {
+         this.sequences.forEach(consumer);
+     }
+ 
+@@ -68,17 +68,17 @@ public class RandomSequences extends SavedData {
+         this.includeSequenceId = includeSequenceId;
+     }
+ 
+-    public int clear() {
++    public synchronized int clear() {
+         int count = this.sequences.size();
+         this.sequences.clear();
+         return count;
+     }
+ 
+-    public void reset(final Identifier id, final long worldSeed) {
++    public synchronized void reset(final Identifier id, final long worldSeed) {
+         this.sequences.put(id, this.createSequence(id, worldSeed));
+     }
+ 
+-    public void reset(final Identifier id, final long worldSeed, final int salt, final boolean includeWorldSeed, final boolean includeSequenceId) {
++    public synchronized void reset(final Identifier id, final long worldSeed, final int salt, final boolean includeWorldSeed, final boolean includeSequenceId) {
+         this.sequences.put(id, this.createSequence(id, worldSeed, salt, includeWorldSeed, includeSequenceId));
+     }
+ 
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index c791b9f2ca3ee003659d189e4ff8cb55531ae276..ba190a0ac459aa7ee61857d3f0ce062dca7264a6 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -3749,6 +3749,7 @@ public abstract class Entity
+                             entity.portalProcess = null;
+                             return;
+                         }
++                        entity.portalProcess.confirmParallelAsHandled(); // SkyHand - a refused portal can be used again, as in vanilla
+ 
+                         TeleportTransition teleportTransition = this.portalProcess.getPortalDestination(level, this);
+                         if (teleportTransition != null) {
+diff --git a/net/minecraft/world/level/pathfinder/PathFinder.java b/net/minecraft/world/level/pathfinder/PathFinder.java
+index 184ab18ef5f4c6c01849e35f0b110ffebc7bdecc..1a9935c33867c0207a341ee3aae290ba921f6e3c 100644
+--- a/net/minecraft/world/level/pathfinder/PathFinder.java
++++ b/net/minecraft/world/level/pathfinder/PathFinder.java
+@@ -93,6 +93,13 @@ public class PathFinder {
+         final NodeEvaluatorGenerator generatorCapture = this.nodeEvaluatorGenerator;
+ 
+         final int nodeEvaluatorFeatures = org.bxteam.divinemc.async.pathfinding.NodeEvaluatorFeatures.fromNodeEvaluator(nodeEvaluator);
++        // SkyHand start - upstream b747337: getStart() reads live mob state (fluids, position), so not on the pathfinding thread
++        final int startX = from.x;
++        final int startY = from.y;
++        final int startZ = from.z;
++        final PathType startType = from.type;
++        final float startCostMalus = from.costMalus;
++        // SkyHand end - upstream b747337
+ 
+         nodeEvaluator.done();
+         org.bxteam.divinemc.async.pathfinding.NodeEvaluatorCache.returnNodeEvaluator(nodeEvaluator);
+@@ -106,10 +113,11 @@ public class PathFinder {
+                 asyncEvaluator.prepare(regionCapture, mobCapture);
+                 asyncEvaluator.clearCache();
+ 
+-                Node asyncStart = asyncEvaluator.getStart();
+-                if (asyncStart == null) {
+-                    return new Path(new java.util.ArrayList<>(), targets.iterator().next(), false);
+-                }
++                // SkyHand start - upstream b747337
++                Node asyncStart = asyncEvaluator.getNode(startX, startY, startZ);
++                asyncStart.type = startType;
++                asyncStart.costMalus = startCostMalus;
++                // SkyHand end - upstream b747337
+ 
+                 List<Map.Entry<Target, BlockPos>> asyncTos = new java.util.ArrayList<>();
+                 for (BlockPos pos : targets) {
+diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/ticks/LevelTicks.java
+index 29601c72a110c919af7a2a1e84319fad743b431d..12ee7d30d6170ad0461b8c2451be7ba1c3ad3ca1 100644
+--- a/net/minecraft/world/ticks/LevelTicks.java
++++ b/net/minecraft/world/ticks/LevelTicks.java
+@@ -456,7 +456,12 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+                 if (run.remaining != null) {
+                     run.remaining.remove(entry);
+                 }
+-                output.accept(entry.pos(), entry.type());
++                try {
++                    output.accept(entry.pos(), entry.type());
++                } catch (final Throwable throwable) {
++                    // the other due ticks of this region must still run
++                    org.bxteam.divinemc.async.rct.RegionizedChunkTicking.logBlockFailure("scheduled tick", entry.type(), entry.pos(), throwable);
++                }
+             }
+         } finally {
+             this.regionRun.remove();

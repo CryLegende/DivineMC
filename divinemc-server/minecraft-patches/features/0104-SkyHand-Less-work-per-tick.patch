@@ -1,0 +1,299 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 23 Dec 2026 03:49:11 +0100
+Subject: [PATCH] SkyHand: Less work per tick
+
+
+diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
+index e47efefa78b1e0ba28df644a5ad3e66b72cdeb0a..2f4c146212e97d2fa8fc5cc59cd340f2b136282a 100644
+--- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
++++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
+@@ -50,6 +50,12 @@ public final class NearbyPlayers {
+     private static final NearbyMapType[] MAP_TYPES = NearbyMapType.values();
+     public static final int TOTAL_MAP_TYPES = MAP_TYPES.length;
+ 
++    // SkyHand start - Do not maintain player maps nothing reads
++    // The three GENERAL maps come first and have no reader on this server: they held 67x67 + 21x21 + 7x7 = 4979 chunks per
++    // player, added at each join, teleport and world change and removed at each quit. Their lists are always null here.
++    private static final int SKYHAND$FIRST_USED_MAP = NearbyMapType.TICK_VIEW_DISTANCE.ordinal();
++    // SkyHand end - Do not maintain player maps nothing reads
++
+     private static final int GENERAL_AREA_VIEW_DISTANCE = MoonriseConstants.MAX_VIEW_DISTANCE + 1;
+     private static final int GENERAL_SMALL_VIEW_DISTANCE = 10;
+     private static final int GENERAL_REALLY_SMALL_VIEW_DISTANCE = 3;
+@@ -85,7 +91,7 @@ public final class NearbyPlayers {
+ 
+             final ChunkPos chunk = player.chunkPosition();
+ 
+-            for (int i = 0; i < TOTAL_MAP_TYPES; ++i) {
++            for (int i = SKYHAND$FIRST_USED_MAP; i < TOTAL_MAP_TYPES; ++i) { // SkyHand - Do not maintain player maps nothing reads
+                 // use 0 for default, will be updated by tickPlayer
+                 (newTrackers[i] = new TrackedPlayer(player, MAP_TYPES[i])).add(chunk.x(), chunk.z(), 0);
+             }
+@@ -104,8 +110,8 @@ public final class NearbyPlayers {
+                 return; // May be called during teleportation before the player is actually placed
+             }
+ 
+-            for (final TrackedPlayer tracker : players) {
+-                tracker.remove();
++            for (int i = SKYHAND$FIRST_USED_MAP; i < TOTAL_MAP_TYPES; ++i) { // SkyHand - Do not maintain player maps nothing reads
++                players[i].remove();
+             }
+         }
+         // DivineMC end - Optimize collections
+@@ -135,9 +141,7 @@ public final class NearbyPlayers {
+ 
+             final ChunkPos chunk = player.chunkPosition();
+ 
+-            players[NearbyMapType.GENERAL.ordinal()].update(chunk.x(), chunk.z(), GENERAL_AREA_VIEW_DISTANCE);
+-            players[NearbyMapType.GENERAL_SMALL.ordinal()].update(chunk.x(), chunk.z(), GENERAL_SMALL_VIEW_DISTANCE);
+-            players[NearbyMapType.GENERAL_REALLY_SMALL.ordinal()].update(chunk.x(), chunk.z(), GENERAL_REALLY_SMALL_VIEW_DISTANCE);
++            // SkyHand - Do not maintain player maps nothing reads
+             players[NearbyMapType.TICK_VIEW_DISTANCE.ordinal()].update(chunk.x(), chunk.z(), PlatformHooks.get().getTickViewDistance(player));
+             players[NearbyMapType.VIEW_DISTANCE.ordinal()].update(chunk.x(), chunk.z(), PlatformHooks.get().getViewDistance(player));
+             players[NearbyMapType.SPAWN_RANGE.ordinal()].update(chunk.x(), chunk.z(), ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE); // Moonrise - chunk tick iteration
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 3ada570a01ea700da229885d26b4505c61b4fa00..7d4446b2bf2164a1b088a87f4cd73a3fd52ec82c 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -3003,6 +3003,72 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         return updated;
+     }
+ 
++    // SkyHand start - Search the nearest player among the players around
++    private static final double SKYHAND$SEARCH_RANGE = ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE * 16.0;
++    private static final boolean SKYHAND$VERIFY_SEARCH = Boolean.getBoolean("divinemc.skyhand.verifyNearestPlayer");
++    /** Up to this many players in the world, looking at all of them costs less than looking up the ones around. */
++    private static final int SKYHAND$SEARCH_ALL_PLAYERS = SKYHAND$VERIFY_SEARCH ? 0 : 24;
++
++    /** Every player closer than SKYHAND$SEARCH_RANGE to a position (and a few farther ones), null when there is none. */
++    private ca.spottedleaf.moonrise.common.list.@Nullable ReferenceList<ServerPlayer> skyhand$playersAround(final double x, final double z) {
++        return this.moonrise$getNearbyPlayers().getPlayersByBlock(Mth.floor(x), Mth.floor(z), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE);
++    }
++
++    private static net.minecraft.world.entity.player.@Nullable Player skyhand$nearest(
++        final ca.spottedleaf.moonrise.common.list.@Nullable ReferenceList<ServerPlayer> players, final double x, final double y, final double z, final double range,
++        final java.util.function.@Nullable Predicate<Entity> predicate
++    ) {
++        if (players == null) {
++            return null;
++        }
++        final ServerPlayer[] raw = players.getRawDataUnchecked();
++        double best = range < 0.0 ? Double.MAX_VALUE : range * range;
++        ServerPlayer result = null;
++        for (int i = 0, size = Math.min(players.size(), raw.length); i < size; i++) {
++            final ServerPlayer player = raw[i];
++            if (player == null) {
++                continue;
++            }
++            final double distance = player.distanceToSqr(x, y, z);
++            if (distance < best && (predicate == null || predicate.test(player))) {
++                best = distance;
++                result = player;
++            }
++        }
++        return result;
++    }
++
++    /**
++     * Mobs (despawning), orbs, spawners and goals ask for their nearest player every tick: look at the players around
++     * instead of every player of the world. The result is the same: a player missing from the list is farther than
++     * SKYHAND$SEARCH_RANGE.
++     */
++    @Override
++    public net.minecraft.world.entity.player.@Nullable Player getNearestPlayer(final double x, final double y, final double z, final double range, final java.util.function.@Nullable Predicate<Entity> predicate) {
++        if (range <= SKYHAND$SEARCH_RANGE && this.players.size() > SKYHAND$SEARCH_ALL_PLAYERS) {
++            final net.minecraft.world.entity.player.Player found = skyhand$nearest(this.skyhand$playersAround(x, z), x, y, z, range, predicate);
++            if (range >= 0.0 || found != null && found.distanceToSqr(x, y, z) <= SKYHAND$SEARCH_RANGE * SKYHAND$SEARCH_RANGE) {
++                if (SKYHAND$VERIFY_SEARCH) {
++                    final net.minecraft.world.entity.player.Player expected = ServerEntityGetter.super.getNearestPlayer(x, y, z, range, predicate);
++                    if (expected != found && (expected == null || found == null || expected.distanceToSqr(x, y, z) != found.distanceToSqr(x, y, z))) {
++                        LOGGER.error("Nearest player of {} {} {} within {}: found {}, expected {}", x, y, z, range, found, expected, new Throwable());
++                    }
++                }
++                return found;
++            }
++        }
++        return ServerEntityGetter.super.getNearestPlayer(x, y, z, range, predicate);
++    }
++
++    @Override
++    public boolean hasNearbyAlivePlayerThatAffectsSpawning(final double x, final double y, final double z, final double range) {
++        if (range < 0.0 || range > SKYHAND$SEARCH_RANGE || this.players.size() <= SKYHAND$SEARCH_ALL_PLAYERS) {
++            return ServerEntityGetter.super.hasNearbyAlivePlayerThatAffectsSpawning(x, y, z, range);
++        }
++        return skyhand$nearest(this.skyhand$playersAround(x, z), x, y, z, range, net.minecraft.world.entity.EntitySelector.PLAYER_AFFECTS_SPAWNING) != null;
++    }
++    // SkyHand end - Search the nearest player among the players around
++
+     @Override
+     public List<ServerPlayer> players() {
+         return this.players;
+diff --git a/net/minecraft/world/entity/InsideBlockEffectApplier.java b/net/minecraft/world/entity/InsideBlockEffectApplier.java
+index c2f124383be06ae777c1ee7f0820c959c8359f87..a2baaa3e23c032d5462e23d15305421b5e382cbd 100644
+--- a/net/minecraft/world/entity/InsideBlockEffectApplier.java
++++ b/net/minecraft/world/entity/InsideBlockEffectApplier.java
+@@ -65,7 +65,15 @@ public interface InsideBlockEffectApplier {
+             this.lastStep = -1;
+         }
+ 
++        private boolean skyhand$recorded; // SkyHand - Only flush the block effects of a step when there are some
++
+         private void flushStep() {
++            // SkyHand start - Only flush the block effects of a step when there are some
++            if (!this.skyhand$recorded) {
++                return;
++            }
++            this.skyhand$recorded = false;
++            // SkyHand end - Only flush the block effects of a step when there are some
+             for (InsideBlockEffectType type : APPLY_ORDER) {
+                 List<Consumer<Entity>> beforeEffects = this.beforeEffectsInStep.get(type);
+                 this.finalEffects.addAll(beforeEffects);
+@@ -83,16 +91,19 @@ public interface InsideBlockEffectApplier {
+         @Override
+         public void apply(final InsideBlockEffectType type) {
+             this.effectsInStep.put(type, recorded(type)); // Paper - track position inside effect was triggered on
++            this.skyhand$recorded = true; // SkyHand - Only flush the block effects of a step when there are some
+         }
+ 
+         @Override
+         public void runBefore(final InsideBlockEffectType type, final Consumer<Entity> effect) {
+             this.beforeEffectsInStep.get(type).add(effect);
++            this.skyhand$recorded = true; // SkyHand - Only flush the block effects of a step when there are some
+         }
+ 
+         @Override
+         public void runAfter(final InsideBlockEffectType type, final Consumer<Entity> effect) {
+             this.afterEffectsInStep.get(type).add(effect);
++            this.skyhand$recorded = true; // SkyHand - Only flush the block effects of a step when there are some
+         }
+ 
+         // Paper start - track position inside effect was triggered on
+diff --git a/net/minecraft/world/item/enchantment/Enchantment.java b/net/minecraft/world/item/enchantment/Enchantment.java
+index bb8873507f10d346325ccbb0f69b52fb1223af2b..a0b52cff61b94591365961ef05e31e56af31e83a 100644
+--- a/net/minecraft/world/item/enchantment/Enchantment.java
++++ b/net/minecraft/world/item/enchantment/Enchantment.java
+@@ -123,7 +123,15 @@ public record Enchantment(Component description, Enchantment.EnchantmentDefiniti
+     }
+ 
+     public boolean matchingSlot(final EquipmentSlot slot) {
+-        return this.definition.slots().stream().anyMatch(group -> group.test(slot));
++        // SkyHand start - Only tick the enchantments that do something every tick - no stream
++        final List<EquipmentSlotGroup> slots = this.definition.slots();
++        for (int i = 0, size = slots.size(); i < size; i++) {
++            if (slots.get(i).test(slot)) {
++                return true;
++            }
++        }
++        return false;
++        // SkyHand end - Only tick the enchantments that do something every tick
+     }
+ 
+     public boolean isPrimaryItem(final ItemStack item) {
+diff --git a/net/minecraft/world/item/enchantment/EnchantmentHelper.java b/net/minecraft/world/item/enchantment/EnchantmentHelper.java
+index 764e64441e0c4b0458433e1f5a1e6f1d90a38782..6913f02499621ff067be07ff30a19f1b859b460a 100644
+--- a/net/minecraft/world/item/enchantment/EnchantmentHelper.java
++++ b/net/minecraft/world/item/enchantment/EnchantmentHelper.java
+@@ -284,7 +284,29 @@ public class EnchantmentHelper {
+     }
+ 
+     public static void tickEffects(final ServerLevel serverLevel, final LivingEntity entity) {
+-        runIterationOnEquipment(entity, (enchantment, level, item) -> enchantment.value().tick(serverLevel, level, item, entity));
++        // SkyHand start - Only tick the enchantments that do something every tick
++        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
++            final ItemStack piece = entity.getItemBySlot(slot);
++            if (piece.isEmpty()) {
++                continue;
++            }
++            final ItemEnchantments enchantments = piece.get(DataComponents.ENCHANTMENTS);
++            if (enchantments == null || enchantments.isEmpty()) {
++                continue;
++            }
++            EnchantedItemInUse itemInUse = null;
++            for (Entry<Holder<Enchantment>> entry : enchantments.entrySet()) {
++                final Enchantment enchantment = entry.getKey().value();
++                if (enchantment.getEffects(EnchantmentEffectComponents.TICK).isEmpty() || !enchantment.matchingSlot(slot)) {
++                    continue;
++                }
++                if (itemInUse == null) {
++                    itemInUse = new EnchantedItemInUse(piece, slot, entity);
++                }
++                enchantment.tick(serverLevel, entry.getIntValue(), itemInUse, entity);
++            }
++        }
++        // SkyHand end - Only tick the enchantments that do something every tick
+     }
+ 
+     public static int getEnchantmentLevel(final Holder<Enchantment> enchantment, final LivingEntity entity) {
+diff --git a/net/minecraft/world/level/block/entity/TickingBlockEntity.java b/net/minecraft/world/level/block/entity/TickingBlockEntity.java
+index 28e3b73507b988f7234cbf29c4024c88180d0aef..bad5140d83890df895716f455a463b68e21d95ef 100644
+--- a/net/minecraft/world/level/block/entity/TickingBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/TickingBlockEntity.java
+@@ -10,4 +10,12 @@ public interface TickingBlockEntity {
+     BlockPos getPos();
+ 
+     String getType();
++
++    // SkyHand start - Cheaper block entity sorting per region
++    /** Key of the 8x8 chunk tile this ticker belongs to (regionized chunk ticking), Long.MIN_VALUE without position. */
++    default long skyhand$tileKey() {
++        final BlockPos pos = this.getPos();
++        return pos == null ? Long.MIN_VALUE : ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(pos.getX() >> 7, pos.getZ() >> 7);
++    }
++    // SkyHand end - Cheaper block entity sorting per region
+ }
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index a07b589e3096c4990dd6ac0b16127973cc57d0da..82b8ec0e4d83121dc9f0a137ef8c13d36b2ac590 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -975,11 +975,15 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+                         profiler.push(this::getType);
+                         BlockState blockState = LevelChunk.this.getBlockState(pos);
+                         if (this.blockEntity.getType().isValid(blockState)) {
+-                            // DivineMC start - Lag compensation
++                            // SkyHand start - Lag compensation - no wrapper around each block entity unless it is used
++                            if (org.bxteam.divinemc.config.DivineConfig.MiscCategory.lagCompensationEnabled && org.bxteam.divinemc.config.DivineConfig.MiscCategory.blockEntityAcceleration) {
+                             lagCompensation(() -> {
+                                 this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
+                             });
+-                            // DivineMC end - Lag compensation
++                            } else {
++                                this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
++                            }
++                            // SkyHand end - Lag compensation
+                             this.loggedInvalidBlockState = false;
+                             // Paper start - Remove the Block Entity if it's invalid
+                         } else {
+@@ -1044,10 +1048,19 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+ 
+     public static class RebindableTickingBlockEntityWrapper implements TickingBlockEntity {
+         public TickingBlockEntity ticker;
++        private final long skyhand$tileKey; // SkyHand - Cheaper block entity sorting per region - a ticker is only ever replaced by one at the same position
+ 
+         private RebindableTickingBlockEntityWrapper(final TickingBlockEntity ticker) {
+             this.ticker = ticker;
++            this.skyhand$tileKey = ticker.skyhand$tileKey(); // SkyHand - Cheaper block entity sorting per region
++        }
++
++        // SkyHand start - Cheaper block entity sorting per region
++        @Override
++        public long skyhand$tileKey() {
++            return this.skyhand$tileKey;
+         }
++        // SkyHand end - Cheaper block entity sorting per region
+ 
+         public void rebind(final TickingBlockEntity ticker) {
+             this.ticker = ticker;
+diff --git a/net/minecraft/world/level/redstone/NeighborUpdater.java b/net/minecraft/world/level/redstone/NeighborUpdater.java
+index 265d687a043b23694861b17e1effd60ca05f2a50..4a830b4304c08f5a63b37e20642ac560fbf3fa12 100644
+--- a/net/minecraft/world/level/redstone/NeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
+@@ -75,7 +75,7 @@ public interface NeighborUpdater {
+         // Paper end - Add source block to BlockPhysicsEvent
+         try {
+             // CraftBukkit start
+-            org.bukkit.event.block.BlockPhysicsEvent event = new org.bukkit.event.block.BlockPhysicsEvent(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos), state.asBlockData(), org.bukkit.craftbukkit.block.CraftBlock.at(level, sourcePos)); // Paper - Add source block to BlockPhysicsEvent
++            org.bukkit.event.block.BlockPhysicsEvent event = new org.bukkit.event.block.BlockPhysicsEvent(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos), state.skyhand$sharedBlockData(), org.bukkit.craftbukkit.block.CraftBlock.at(level, sourcePos)); // Paper - Add source block to BlockPhysicsEvent // SkyHand - No block data copy per physics event
+             level.getCraftServer().getPluginManager().callEvent(event);
+ 
+             if (event.isCancelled()) {

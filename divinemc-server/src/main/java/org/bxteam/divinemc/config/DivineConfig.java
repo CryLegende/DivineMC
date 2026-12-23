@@ -10,6 +10,7 @@ import org.apache.logging.log4j.Logger;
 import org.bxteam.divinemc.async.pathfinding.PathfindTaskRejectPolicy;
 import org.bxteam.divinemc.chunk.ChunkSendPacing;
 import org.bxteam.divinemc.chunk.ChunkSystemAlgorithm;
+import org.bxteam.divinemc.chunk.FarChunkUpdates;
 import org.bxteam.divinemc.config.annotations.Experimental;
 import org.bxteam.divinemc.region.EnumRegionFileExtension;
 import org.bxteam.divinemc.region.Flusher;
@@ -58,7 +59,30 @@ public class DivineConfig {
     private static File configFile;
     public static final YamlFile config = new YamlFile();
 
+    // SkyHand start - an unreadable config file is never replaced by the defaults
+    /** At startup: refuses to start with an unreadable file, as Purpur does, instead of running on the defaults. */
     public static void init(File configFile) {
+        if (!reload(configFile)) {
+            throw new IllegalStateException("Cannot read " + configFile + ": fix the error above (the file was left untouched)");
+        }
+    }
+
+    /** @return false, with every current setting and the file kept, when the file cannot be read */
+    public static boolean reload(File configFile) {
+        if (configFile.exists()) {
+            try {
+                new YamlFile().load(configFile);
+            } catch (IOException | RuntimeException e) { // InvalidConfigurationException is an IOException
+                LOGGER.error("{} is not a valid YAML file: {}", configFile, e.getMessage());
+                return false;
+            }
+        }
+        load(configFile);
+        return true;
+    }
+
+    private static void load(File configFile) {
+    // SkyHand end - an unreadable config file is never replaced by the defaults
         try {
             long begin = System.nanoTime();
             LOGGER.info("Loading config...");
@@ -291,6 +315,7 @@ public class DivineConfig {
         public static boolean rctParallelActivationRange = false;
         public static int rctParallelActivationMinPlayers = 16;
         public static boolean rctIncrementalTiles = false;
+        public static boolean rctTickLog = false; // SkyHand - tick log only on demand
         public static boolean rctScheduledTicksPerRegion = false;
         public static boolean rctBlockEventsPerRegion = false;
         public static boolean pluginGuardEnabled = true;
@@ -479,6 +504,10 @@ public class DivineConfig {
                 "Below this many players in a world the activation range stays on the world thread.");
             rctIncrementalTiles = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.incremental-tiles"), rctIncrementalTiles,
                 "Rebuild the chunk tiles only when a chunk starts or stops ticking entities, instead of every tick.");
+            rctTickLog = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.tick-log"), rctTickLog,
+                "Every 5 seconds, writes the chunks, entities and tick time of each region and its players to",
+                "tracking/<world>/region-tick-<date>.log (one file a day, kept 30 days). For diagnosis, leave off otherwise:",
+                "/divinemc ticktimes shows the same times live. Takes effect at once on /divinemc reload.");
             rctScheduledTicksPerRegion = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.scheduled-ticks-per-region"), rctScheduledTicksPerRegion,
                 "Run the scheduled block and fluid ticks (redstone, repeaters, observers, water, lava...) of each region (group of",
                 "ticking chunks, at least 128 blocks from any other) on the region threads, each region in the vanilla order.",
@@ -611,8 +640,10 @@ public class DivineConfig {
             asyncChunkSendingEnabled = getBoolean(ConfigCategory.ASYNC.key("chunk-sending.enable"), asyncChunkSendingEnabled,
                 "Offloads chunk packet serialization to a thread pool, which can significantly reduce",
                 "main thread load when many players are loading chunks. A consistent snapshot of the",
-                "chunk is taken on its owning thread, so packets are always internally consistent and",
-                "packet order is preserved per player.");
+                "chunk is taken on its owning thread, so packets are always internally consistent.",
+                "Keep off with parallel world ticking or the parallel entity tracker: several threads then send packets to the same",
+                "player, and one of them can overtake a chunk still being prepared (missing chunk, ghost block). Turning it on",
+                "needs a restart.");
             asyncChunkSendingMaxThreads = getInt(ConfigCategory.ASYNC.key("chunk-sending.max-threads"), asyncChunkSendingMaxThreads);
 
             if (asyncChunkSendingMaxThreads < 0) {
@@ -716,6 +747,8 @@ public class DivineConfig {
         public static boolean stillEntitySyncEnabled = true;
         public static boolean stillEntitySyncLiving = true; // SkyHand - still mobs and players
         public static boolean stillEntitySyncSkipFullSync = true; // SkyHand - still entities: no periodic full sync
+        public static boolean stillCollisionShulkers = true; // SkyHand - Skip the ticks of a still collision shulker
+        public static boolean closeCollisionShulkers = true; // SkyHand - Skip the ticks of a still collision shulker
         public static boolean hiddenEquipmentChanges = true; // SkyHand - Hidden equipment changes
         public static boolean playerScoreToSelf = true; // SkyHand - Hidden equipment changes
         public static boolean asyncPlayerDataWrites = true;
@@ -856,7 +889,9 @@ public class DivineConfig {
             sleepingBlockEntity = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.sleeping-block-entity"), sleepingBlockEntity,
                 "When enabled, block entities will enter a sleep state when they are inactive.");
             equipmentTracking = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.equipment-tracking"), equipmentTracking,
-                "When enabled, skips repeated checks whether the equipment of an entity changed.");
+                "When enabled, skips repeated checks whether the equipment of an entity changed.",
+                "Keep off unless sleeping-block-entity is on: items changed in place (wear, count) are only noticed with it, so",
+                "players would not see the equipment of a mob get damaged or break.");
 
             hopperThrottleWhenFull = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.hopper-throttle-when-full.enabled"), hopperThrottleWhenFull,
                 "When enabled, hoppers will throttle if target container is full.");
@@ -928,6 +963,14 @@ public class DivineConfig {
             // SkyHand end - linear stats decode
 
             // SkyHand start - cheap block entity count
+            stillCollisionShulkers = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.still-collision-shulkers.enabled"), stillCollisionShulkers,
+                "When enabled, a shulker without AI that is silent and invulnerable, or rides an interaction or a display (the invisible",
+                "walls display models use for their collisions), runs a full tick once a second instead of every tick, as long as it is",
+                "not hurt, burning, moved, opened, ridden or under an effect that runs out. It still blocks players and mobs, can be hit,",
+                "and reacts on the next tick.");
+            closeCollisionShulkers = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.still-collision-shulkers.close-open-ones"), closeCollisionShulkers,
+                "Closes the silent, invulnerable ones found open: before build 204, mobs without AI ran their goals when no player was",
+                "near, so many of these walls were saved open (0.2 or 1 block too high). Turn off to give such a shulker its own Peek.");
             cheapBlockEntityCount = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.cheap-block-entity-count.enabled"), cheapBlockEntityCount,
                 "When enabled, World#getTileEntityCount (asked every minute by the bundled spark for its world statistics) adds up",
                 "the block entities of the world's ticking chunks directly, instead of copying the list of every chunk holder of the",
@@ -1114,7 +1157,7 @@ public class DivineConfig {
         public static HashingVersion secureSeedHashingVersion = HashingVersion.BLAKE2B;
 
         // Lag compensation
-        public static boolean lagCompensationEnabled = true;
+        public static boolean lagCompensationEnabled = false; // SkyHand - off: see the config comment
         public static boolean blockEntityAcceleration = false;
         public static boolean blockBreakingAcceleration = true;
         public static boolean eatingAcceleration = true;
@@ -1193,7 +1236,9 @@ public class DivineConfig {
 
         private static void lagCompensation() {
             lagCompensationEnabled = getBoolean(ConfigCategory.MISC.key("lag-compensation.enabled"), lagCompensationEnabled,
-                "Improves the player experience when TPS is low");
+                "Gives extra ticks to eating, effects, pickup delays, fluids... for every tick that lasted more than 50 ms.",
+                "Keep off: the usual jitter of a healthy server adds up to an extra tick every few seconds, so effects run out",
+                "early, and an item no one may pick up (pickup delay 32767) starts counting down and can be taken 27 minutes later.");
             blockEntityAcceleration = getBoolean(ConfigCategory.MISC.key("lag-compensation.block-entity-acceleration"), blockEntityAcceleration);
             blockBreakingAcceleration = getBoolean(ConfigCategory.MISC.key("lag-compensation.block-breaking-acceleration"), blockBreakingAcceleration);
             eatingAcceleration = getBoolean(ConfigCategory.MISC.key("lag-compensation.eating-acceleration"), eatingAcceleration);
@@ -1260,6 +1305,13 @@ public class DivineConfig {
         public static double movementLodDistanceSquared = 32.0D * 32.0D;
         public static int movementLodFactor = 3;
 
+        // Chunk update level of detail
+        public static boolean farChunkUpdatesEnabled = true;
+        public static int farChunkUpdatesDistance = FarChunkUpdates.MIN_BLOCK_DISTANCE;
+        public static double farChunkUpdatesDistanceSquared = (double) FarChunkUpdates.MIN_BLOCK_DISTANCE * FarChunkUpdates.MIN_BLOCK_DISTANCE;
+        public static int farChunkUpdatesInterval = 5;
+        public static int farChunkUpdatesBorderInterval = 20;
+
         // No chat reports
         public static boolean noChatReportsEnabled = false;
         public static boolean noChatReportsAddQueryData = true;
@@ -1299,6 +1351,7 @@ public class DivineConfig {
             idleGhosts();
             invisiblePlayerEquipment();
             movementLevelOfDetail();
+            chunkUpdateLevelOfDetail();
             noChatReports();
             protocols();
             raytraceCulling();
@@ -1412,6 +1465,24 @@ public class DivineConfig {
             movementLodDistanceSquared = (double) movementLodDistance * movementLodDistance;
             movementLodFactor = Math.clamp(getInt(ConfigCategory.NETWORK.key("movement-lod.factor"), movementLodFactor,
                 "A far player gets one movement update out of this many (1 = every update, at most 16)."), 1, 16);
+        }
+
+        private static void chunkUpdateLevelOfDetail() {
+            farChunkUpdatesEnabled = getBoolean(ConfigCategory.NETWORK.key("chunk-update-lod.enabled"), farChunkUpdatesEnabled,
+                "When enabled, the block and light changes of a chunk a player sees from far away, or was sent but does not draw,",
+                "leave together every few ticks instead of one packet per tick (a machine running next to a farm): his client",
+                "rebuilds the mesh of a section and of its neighbours for each of these packets. The first change of a calm chunk",
+                "still leaves at once, a block always arrives with its latest state, and a player who comes near gets everything on",
+                "the same tick. Nearer players get every change as before. Takes effect at once on /divinemc reload.");
+            farChunkUpdatesDistance = Math.max(FarChunkUpdates.MIN_BLOCK_DISTANCE, getInt(ConfigCategory.NETWORK.key("chunk-update-lod.distance"), farChunkUpdatesDistance,
+                "Horizontal blocks between the player and the chunk from which its block changes are grouped (at least 80: clients",
+                "play the pistons up to 64 blocks away themselves and need every block change around them on time)."));
+            farChunkUpdatesDistanceSquared = (double) farChunkUpdatesDistance * farChunkUpdatesDistance;
+            farChunkUpdatesInterval = Math.clamp(getInt(ConfigCategory.NETWORK.key("chunk-update-lod.interval"), farChunkUpdatesInterval,
+                "Ticks between two updates of a far chunk that keeps changing (1 = every tick, at most 40)."), 1, 40);
+            farChunkUpdatesBorderInterval = Math.clamp(getInt(ConfigCategory.NETWORK.key("chunk-update-lod.border-interval"), farChunkUpdatesBorderInterval,
+                "Same for the outermost ring of chunks each player was sent, which clients never draw: its light at any distance,",
+                "its blocks beyond the distance above (1 = every tick, at most 100)."), 1, 100);
         }
 
         private static void noChatReports() {

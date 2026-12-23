@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Wed, 23 Dec 2026 03:49:11 +0100
+Subject: [PATCH] SkyHand: Invisible walls
+
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 0d8e4fc6a71fb74135035668779b1fb60a7f9397..3ada570a01ea700da229885d26b4505c61b4fa00 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1592,6 +1592,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         profiler.push(entity.typeHolder()::getRegisteredName);
+         profiler.incrementCounter("tickNonPassenger");
+         entity.commonTick();
++        // SkyHand start - Skip the ticks of a still collision shulker
++        if (entity instanceof net.minecraft.world.entity.monster.Shulker shulker && shulker.skyhand$skipsTick(null)) {
++            profiler.pop();
++            return;
++        }
++        // SkyHand end - Skip the ticks of a still collision shulker
+         final boolean isActive = io.papermc.paper.entity.activation.ActivationRange.checkIfActive(entity); // Paper - EAR 2
+         if (isActive) { // Paper - EAR 2
+         entity.tick();
+@@ -1612,6 +1618,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             profiler.push(entity.typeHolder()::getRegisteredName);
+             profiler.incrementCounter("tickPassenger");
+             entity.commonTick();
++            // SkyHand start - Skip the ticks of a still collision shulker
++            if (entity instanceof net.minecraft.world.entity.monster.Shulker shulker && shulker.skyhand$skipsTick(vehicle)) {
++                profiler.pop();
++                return;
++            }
++            // SkyHand end - Skip the ticks of a still collision shulker
+             // Paper start - EAR 2
+             if (isActive) {
+             entity.rideTick();
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 46d76b6fc32e3db7c95f5abbce28d2b77dbca98f..6276908b17e087362cf6075dd336cc1d27cd39db 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -976,6 +976,21 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     private boolean tickingEffects = false; // CraftBukkit
+     private final java.util.Queue<Runnable> deferredEffectUpdates = new java.util.concurrent.ConcurrentLinkedQueue<>(); // CraftBukkit
+ 
++    // SkyHand start - Skip the ticks of a still collision shulker
++    /** Whether an effect runs out, acts every tick or has just changed: the entity must tick normally. */
++    protected final boolean skyhand$hasTickingEffect() {
++        if (this.effectsDirty) {
++            return true;
++        }
++        for (final MobEffectInstance effect : this.activeEffects.values()) {
++            if (!effect.isInfiniteDuration() || effect.getEffect().value().getClass() != MobEffect.class) {
++                return true;
++            }
++        }
++        return false;
++    }
++    // SkyHand end - Skip the ticks of a still collision shulker
++
+     protected void tickEffects() {
+         if (this.level() instanceof ServerLevel serverLevel) {
+             Iterator<Holder<MobEffect>> iterator = this.activeEffects.keySet().iterator();
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index 4ae88678adcdcaab7bdb37342cf79bc4e7667808..cc03efe0216fce738c93dbcc11e5e769d825df2e 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -228,6 +228,9 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+     public void inactiveTick() {
+         super.inactiveTick();
+         if (!this.aware) return; // Paper - Do not tick AI for inactive unaware mobs
++        // SkyHand - nor the goals of a mob without AI, which never tick while it is active (isEffectiveAi): shulkers without AI
++        // used as invisible walls opened (a block too high), took players as targets and shot at them from beyond the range
++        if (this.isNoAi()) return;
+         final boolean isThrottled = this.level().paperConfig().entities.behavior.inactiveMobGoalSelectorThrottleRate.enabled() && inactiveTickDisableCounter++ % this.level().paperConfig().entities.behavior.inactiveMobGoalSelectorThrottleRate.intValue() != 0; // Paper - Throttle inactive goal selector ticking
+         if (this.goalSelector.inactiveTick(this.activatedPriority, true) && !isThrottled) { // DivineMC - Dynamic Activation of Brain
+             this.goalSelector.tick();
+@@ -828,6 +831,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+             this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+         } else {
+             boolean isPersistent = this.isPersistenceRequired() || this.requiresCustomPersistence();
++            if (isPersistent && this.isNoAi()) return; // SkyHand - it never despawns, and only goals read how long it has been idle
+             Entity player = this.level().findNearbyPlayer(this, -1.0, EntitySelector.PLAYER_AFFECTS_SPAWNING); // Paper - Affects Spawning API
+             if (player != null) {
+                 // Paper start - Configurable despawn distances
+diff --git a/net/minecraft/world/entity/monster/Shulker.java b/net/minecraft/world/entity/monster/Shulker.java
+index 325d411e77d1470663b303619e1fd4b9d0bee912..93aa469035f1dea5dfaf414096c837885f2076b3 100644
+--- a/net/minecraft/world/entity/monster/Shulker.java
++++ b/net/minecraft/world/entity/monster/Shulker.java
+@@ -231,6 +231,7 @@ public class Shulker extends AbstractGolem implements Enemy {
+ 
+     @Override
+     public void tick() {
++        this.skyhand$closeWall(); // SkyHand - Skip the ticks of a still collision shulker
+         super.tick();
+         if (!this.level().isClientSide() && !this.isPassenger() && !this.canStayAt(this.blockPosition(), this.getAttachFace())) {
+             this.findNewAttachment();
+@@ -288,6 +289,64 @@ public class Shulker extends AbstractGolem implements Enemy {
+         }
+     }
+ 
++    // SkyHand start - Skip the ticks of a still collision shulker
++    private @Nullable Vec3 skyhand$stillPosition;
++    private @Nullable Vec3 skyhand$stillVehiclePosition;
++    private float skyhand$stillVehicleYaw;
++
++    /** Without AI, silent and invulnerable: an invisible wall, as display models use for their collisions. */
++    private boolean skyhand$isWall() {
++        return this.isNoAi() && this.isSilent() && this.isInvulnerable();
++    }
++
++    /**
++     * Nothing an invisible wall does in a tick shows: a shulker without AI that is silent and invulnerable, or that rides
++     * an interaction or a display. It still ticks as usual once a second, and on the tick after anything about it or its
++     * vehicle changed.
++     *
++     * @param vehicle what it rides, null when it stands by itself
++     */
++    public final boolean skyhand$skipsTick(final @Nullable Entity vehicle) {
++        if (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.stillCollisionShulkers || !this.isNoAi() || this.tickCount < 40 || this.tickCount % 20 == 0) {
++            return false;
++        }
++        if (vehicle == null ? !this.skyhand$isWall() : !(vehicle instanceof net.minecraft.world.entity.Interaction || vehicle instanceof net.minecraft.world.entity.Display)) {
++            return false;
++        }
++        // a position is a new object each time it changes
++        final Vec3 vehiclePosition = vehicle == null ? null : vehicle.position();
++        final float vehicleYaw = vehicle == null ? 0.0F : vehicle.getYRot();
++        if (this.position() != this.skyhand$stillPosition || vehiclePosition != this.skyhand$stillVehiclePosition || vehicleYaw != this.skyhand$stillVehicleYaw) {
++            this.skyhand$stillPosition = this.position();
++            this.skyhand$stillVehiclePosition = vehiclePosition;
++            this.skyhand$stillVehicleYaw = vehicleYaw;
++            return false;
++        }
++        return this.isAlive() && this.hurtTime == 0 && this.damageCooldownTime == 0 && this.getRemainingFireTicks() <= 0
++            && this.getTicksFrozen() == 0 && this.getAirSupply() >= this.getMaxAirSupply() && this.getPassengers().isEmpty() && !this.isLeashed()
++            && this.currentPeekAmount == this.getRawPeekAmount() * 0.01F && this.currentPeekAmountO == this.currentPeekAmount
++            && this.getDeltaMovement().lengthSqr() == 0.0 && this.getAttributes().getAttributesToUpdate().isEmpty()
++            && !this.skyhand$hasTickingEffect();
++    }
++
++    /** Goals that ran while it was far from the players (see Mob#inactiveTick) left many walls open, and they were saved like that. */
++    private void skyhand$closeWall() {
++        if (this.getRawPeekAmount() != 0 && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.closeCollisionShulkers && this.skyhand$isWall()) {
++            this.setRawPeekAmount(0);
++            this.currentPeekAmount = 0.0F;
++            this.currentPeekAmountO = 0.0F;
++            this.reapplyPosition();
++            this.refreshDimensions();
++        }
++    }
++
++    @Override
++    public void inactiveTick() {
++        this.skyhand$closeWall();
++        super.inactiveTick();
++    }
++    // SkyHand end - Skip the ticks of a still collision shulker
++
+     private boolean updatePeekAmount() {
+         this.currentPeekAmountO = this.currentPeekAmount;
+         float targetPeekAmount = this.getRawPeekAmount() * 0.01F;

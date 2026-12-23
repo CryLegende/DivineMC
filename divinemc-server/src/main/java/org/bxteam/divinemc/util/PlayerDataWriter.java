@@ -61,6 +61,13 @@ public final class PlayerDataWriter {
         if (future != null) future.join();
     }
 
+    /** Waits for every write queued so far: « save-all flush » promises that the files are on disk. */
+    public static void awaitAll() {
+        for (final CompletableFuture<Void> future : PENDING.values()) {
+            future.join();
+        }
+    }
+
     /** Runs every queued write, then makes later writes synchronous. Called when the server stops. */
     public static void flush() {
         stopped = true;

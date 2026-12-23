@@ -68,10 +68,11 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     private static final int TICK_BLOCKS = 0;
     private static final int TICK_ENTITIES = 1;
     private static final int TICK_BLOCK_ENTITIES = 2;
+    private static final int TICKER_CLEANUP_TICKS = 20;
     // SkyHand end - full regionized ticking
     private static final ConcurrentHashMap<String, Boolean> REPORTED_VIOLATIONS = new ConcurrentHashMap<>();
 
-    private final AvgTimeLogger avgTimeLogger;
+    private AvgTimeLogger avgTimeLogger; // SkyHand - tick log only on demand - created by the first line, on the region threads
     public final RollingLongBuffer avgTime = new RollingLongBuffer(100);
     private final Long2ObjectOpenHashMap<Tile> tiles = new Long2ObjectOpenHashMap<>();
     @SuppressWarnings("unchecked")
@@ -134,7 +135,6 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
         final SavedDataStorage savedDataStorage
     ) {
         super(level, levelStorageAccess, fixerUpper, structureTemplateManager, executor, generator, viewDistance, simulationDistance, sync, chunkStatusListener, savedDataStorage);
-        this.avgTimeLogger = new AvgTimeLogger(level.bukkitName);
         for (int color = 0; color < COLORS; color++) {
             this.tilesByColor[color] = new ObjectArrayList<>();
         }
@@ -237,6 +237,15 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
             future.join();
         }
     }
+
+    /** A block whose scheduled tick or block event failed on a region thread: said in the log, then the region goes on. */
+    public static void logBlockFailure(final String what, final Object block, final net.minecraft.core.BlockPos pos, final Throwable throwable) {
+        if (throwable instanceof org.bxteam.divinemc.util.exception.UpdateSuppressorException) {
+            LOGGER.info(throwable.getMessage()); // as MinecraftServer#tickLevel does
+            return;
+        }
+        LOGGER.error("Exception during the {} of {} at {}", what, block, pos, throwable);
+    }
     // SkyHand end - scheduled ticks and block events per region
 
     @Override
@@ -299,12 +308,32 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     }
 
     /**
-     * One pass over the level's tickers on the level thread: compacts removed ones (as Level#tickBlockEntities does)
-     * and hands each live ticker to the tile that holds its chunk, keeping the level's order inside every tile.
+     * One pass over the level's tickers on the level thread: hands each ticker to the tile that holds its chunk, keeping
+     * the level's order inside every tile. Removed ones are skipped where they would tick
+     * ({@code divinemc$shouldTickBlockEntity}) and leave the level's list (as in Level#tickBlockEntities) once every
+     * {@value #TICKER_CLEANUP_TICKS} ticks: looking at each block entity to find them is most of the cost of this pass.
      */
     private void assignBlockEntities() {
         this.level.divinemc$mergePendingBlockEntityTickers();
         final ObjectArrayList<TickingBlockEntity> tickers = this.level.blockEntityTickers;
+        if (this.tickCount % TICKER_CLEANUP_TICKS != 0) {
+            final Object[] raw = tickers.elements();
+            long lastKey = Long.MIN_VALUE;
+            Tile lastTile = null;
+            for (int i = 0, size = tickers.size(); i < size; i++) {
+                final TickingBlockEntity ticker = (TickingBlockEntity) raw[i];
+                final long key = ticker.skyhand$tileKey();
+                if (key != lastKey) {
+                    lastKey = key;
+                    lastTile = key == Long.MIN_VALUE ? null : this.tiles.get(key);
+                    if (lastTile != null && lastTile.lastAssigned != this.tickCount) {
+                        lastTile = null;
+                    }
+                }
+                (lastTile == null ? this.mainThreadBlockEntities : lastTile.blockEntities).add(ticker);
+            }
+            return;
+        }
         final int size = tickers.size();
         int write = 0;
         long lastKey = Long.MIN_VALUE;
@@ -345,9 +374,24 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
         if (tickers.isEmpty() || !this.level.tickRateManager().runsNormally()) {
             return;
         }
+        // no chunk starts or stops ticking while block entities tick, and consecutive ones often share a chunk
+        long lastChunk = Long.MIN_VALUE;
+        boolean lastTicks = false;
         for (int i = 0, size = tickers.size(); i < size; i++) {
             final TickingBlockEntity ticker = tickers.get(i);
-            if (this.level.divinemc$shouldTickBlockEntity(ticker)) {
+            if (ticker.isRemoved()) {
+                continue;
+            }
+            final net.minecraft.core.BlockPos pos = ticker.getPos();
+            if (pos == null) {
+                continue;
+            }
+            final long chunk = CoordinateUtils.getChunkKey(pos.getX() >> 4, pos.getZ() >> 4);
+            if (chunk != lastChunk) {
+                lastChunk = chunk;
+                lastTicks = this.level.shouldTickBlocksAt(pos);
+            }
+            if (lastTicks) {
                 ticker.tick();
             }
         }
@@ -531,9 +575,12 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     }
 
     private void logLayout(final String action, final double tileNanos, final double regionNanos) {
+        if (!DivineConfig.AsyncCategory.rctTickLog) { // SkyHand - tick log only on demand
+            return;
+        }
         final String text = action + " " + (this.preferRegions ? "player regions" : "tiles")
             + " (tiles " + formatNanos(tileNanos, "unmeasured") + ", player regions " + formatNanos(regionNanos, "degenerate") + ")\n";
-        REGION_EXECUTOR.execute(() -> this.avgTimeLogger.logTickTime(text));
+        REGION_EXECUTOR.execute(() -> this.writeTickLog(text));
     }
 
     private static String formatNanos(final double nanos, final String maxLabel) {
@@ -874,6 +921,9 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     }
 
     private void logUnits(final String suffix) {
+        if (!DivineConfig.AsyncCategory.rctTickLog) { // SkyHand - tick log only on demand
+            return;
+        }
         final StringBuilder sb = new StringBuilder();
         for (final ObjectArrayList<Tile> phase : this.phases) {
             for (final Tile unit : phase) {
@@ -892,8 +942,17 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
         }
         sb.append(suffix);
         final String text = sb.toString();
-        REGION_EXECUTOR.execute(() -> this.avgTimeLogger.logTickTime(text));
+        REGION_EXECUTOR.execute(() -> this.writeTickLog(text));
     }
+
+    // SkyHand start - tick log only on demand
+    private synchronized void writeTickLog(final String text) {
+        if (this.avgTimeLogger == null) {
+            this.avgTimeLogger = new AvgTimeLogger(this.level.bukkitName);
+        }
+        this.avgTimeLogger.logTickTime(text);
+    }
+    // SkyHand end - tick log only on demand
 
     private void appendPlayers(final StringBuilder sb, final Tile tile) {
         for (final ServerPlayer player : tile.players) {
@@ -971,7 +1030,9 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     private static boolean mustTickOnMainThread(Entity entity) {
         return entity instanceof net.minecraft.world.entity.item.PrimedTnt
             // runs arbitrary commands, which can reach anything in any world
-            || entity instanceof net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock;
+            || entity instanceof net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock
+            // SkyHand - follows the entity it looks through, which another region may be moving or removing
+            || entity instanceof ServerPlayer player && player.getCamera() != player;
     }
 
     private void tickEntity(Entity entity) {
@@ -998,7 +1059,13 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
 
     @Override
     public void close() throws IOException {
-        avgTimeLogger.close();
+        // SkyHand start - tick log only on demand
+        synchronized (this) {
+            if (this.avgTimeLogger != null) {
+                this.avgTimeLogger.close();
+            }
+        }
+        // SkyHand end - tick log only on demand
         super.close();
     }
 
