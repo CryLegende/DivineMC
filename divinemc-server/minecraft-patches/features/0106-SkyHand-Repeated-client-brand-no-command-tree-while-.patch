@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Thu, 24 Dec 2026 18:37:12 +0100
+Subject: [PATCH] SkyHand: Repeated client brand, no command tree while
+ stopping
+
+
+diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
+index 9f94b9330ef92a1233688b455f30c3345a01c0b5..defee4b6336e8b08aec475f20cb01d648b858e38 100644
+--- a/net/minecraft/commands/Commands.java
++++ b/net/minecraft/commands/Commands.java
+@@ -486,6 +486,13 @@ public class Commands {
+             return;
+         }
+         // Paper end - Send empty commands if tab completion is disabled
++        // SkyHand start - No command tree from a stopping server
++        // The pool is shut down before the plugins are disabled. Paper's pool then drops the task (DiscardPolicy), the
++        // virtual thread executor throws: LuckPerms and FancyNpcs, which resend the commands in onDisable, stopped halfway.
++        if (COMMAND_SENDING_POOL.isShutdown()) {
++            return;
++        }
++        // SkyHand end - No command tree from a stopping server
+         // Paper start - Perf: Async command map building
+         COMMAND_SENDING_POOL.execute(() -> {
+             final com.mojang.brigadier.tree.RootCommandNode<net.minecraft.commands.suggestions.SuggestionContext> usableCommandRoot = this.suggestionBox.buildUsableCommandRoot(player);
+diff --git a/net/minecraft/server/network/ClientDebugInfo.java b/net/minecraft/server/network/ClientDebugInfo.java
+index 89e8575c288c4af571a18487d5226c1293558971..18f6c49151b4fab1984d5e4ae56cd9d32dba3116 100644
+--- a/net/minecraft/server/network/ClientDebugInfo.java
++++ b/net/minecraft/server/network/ClientDebugInfo.java
+@@ -19,9 +19,11 @@ public class ClientDebugInfo {
+     // Paper end - Add getBrand
+ 
+     public void setBrand(final String brand) {
+-        if (this.brand != null) {
+-            throw new IllegalStateException("Brand already set to " + this.brand);
+-        }
++        // SkyHand start - Accept a repeated client brand
++        // A 1.20.1 or older client sends its brand after each login packet. Behind a proxy it gets one per server, and a
++        // slow client answers the first server's after it has been moved to the next: this server then reads two brands.
++        // The last one counts, as before 26.4; vanilla disconnects the player.
++        // SkyHand end - Accept a repeated client brand
+ 
+         this.brand = brand;
+     }
