@@ -111,6 +111,19 @@ index 66e742d14465d21d7f419023ac9f70033f28e6f7..f09eba403b2bc9e1c9c73cbc2c5782e7
      protected void updateChunkStatus(final ChunkPos pos) {
          // Paper - rewrite chunk system
      }
+diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
+index 9b680965c5927caeae1f3876c0da9345214bdaf8..0d3ce2df161da11ef5a6421a62267a7f964a06e5 100644
+--- a/net/minecraft/world/level/chunk/LevelChunkSection.java
++++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
+@@ -15,7 +15,7 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+     private short tickingBlockCount;
+     private short tickingFluidCount;
+     public final PalettedContainer<BlockState> states;
+-    private PalettedContainer<Holder<Biome>> biomes; // CraftBukkit - read/write
++    public PalettedContainer<Holder<Biome>> biomes; // CraftBukkit - read/write // SkyHand - Block batches - public
+ 
+     // Paper start - block counting
+     private static final it.unimi.dsi.fastutil.shorts.ShortArrayList FULL_LIST = new it.unimi.dsi.fastutil.shorts.ShortArrayList(16*16*16);
 diff --git a/net/minecraft/world/level/pathfinder/PathTypeCache.java b/net/minecraft/world/level/pathfinder/PathTypeCache.java
 index 1a50ec0d56bb4b9c3b0958a0281028c8eff1000c..21d44ad04fcc1382f00d1e874a5538bcb3934de0 100644
 --- a/net/minecraft/world/level/pathfinder/PathTypeCache.java

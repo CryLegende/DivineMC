@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 26 Dec 2026 11:12:58 +0100
+Subject: [PATCH] SkyHand: Live biome definitions
+
+
+diff --git a/net/minecraft/world/level/biome/Biome.java b/net/minecraft/world/level/biome/Biome.java
+index 49d7e875e94ef1e2b25a8d8fa25123db62db6ae7..a6053d9d1044518913413509e3ba05f921a34ff2 100644
+--- a/net/minecraft/world/level/biome/Biome.java
++++ b/net/minecraft/world/level/biome/Biome.java
+@@ -81,11 +81,11 @@ public final class Biome {
+     @Deprecated(forRemoval = true)
+     public static final Noise BIOME_INFO_NOISE = new SimplexNoise(new WorldgenRandom(new LegacyRandomSource(2345L)), true);
+     private static final int TEMPERATURE_CACHE_SIZE = 1024;
+-    public final Biome.ClimateSettings climateSettings;
++    public Biome.ClimateSettings climateSettings; // SkyHand - Live biome definitions - remove final
+     private final BiomeGenerationSettings generationSettings;
+     private static final InclusiveRange<Integer> ALLOWED_FEATURE_DOMAIN_XZ = new InclusiveRange<>(-16, 31);
+-    private final EnvironmentAttributeMap attributes;
+-    private final BiomeSpecialEffects specialEffects;
++    private EnvironmentAttributeMap attributes; // SkyHand - Live biome definitions - remove final
++    private BiomeSpecialEffects specialEffects; // SkyHand - Live biome definitions - remove final
+     private final ThreadLocal<Long2FloatLinkedOpenHashMap> temperatureCache = ThreadLocal.withInitial(() -> {
+         Long2FloatLinkedOpenHashMap map = new Long2FloatLinkedOpenHashMap(1024, 0.25F) {
+             @Override
+@@ -170,6 +170,15 @@ public final class Biome {
+         this.generationSettings = generationSettings;
+     }
+ 
++    // SkyHand start - Live biome definitions
++    /** Everything but what it generates: the generators have already worked out their features from it. */
++    public void skyhand$redefine(final Biome definition) {
++        this.climateSettings = definition.climateSettings;
++        this.attributes = definition.attributes;
++        this.specialEffects = definition.specialEffects;
++    }
++    // SkyHand end - Live biome definitions
++
+     public boolean hasPrecipitation() {
+         return this.climateSettings.hasPrecipitation();
+     }

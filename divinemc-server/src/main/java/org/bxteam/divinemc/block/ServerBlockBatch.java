@@ -4,10 +4,13 @@ import ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel
 import ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemChunkHolder;
 import ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder;
 import io.papermc.paper.antixray.ChunkPacketBlockController;
+import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.chars.CharOpenHashSet;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -20,10 +23,13 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundChunksBiomesPacket;
 import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -36,6 +42,8 @@ import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.GlobalPalette;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -46,6 +54,9 @@ import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.lighting.LightEngine;
+import org.bukkit.craftbukkit.block.CraftBiome;
+import org.bukkit.craftbukkit.block.CraftBlockEntityState;
+import org.bukkit.craftbukkit.block.CraftBlockState;
 import org.bxteam.divinemc.culling.EntityCullingManager;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -57,7 +68,7 @@ import org.jspecify.annotations.Nullable;
  * when it was copied exactly when it still has the same palette object and the same packed array, which takes about 0.1 µs to compare: no
  * version counter has to be kept by everything that changes blocks. When the arrays differ, something else changed in the section, often a
  * machine that has nothing to do with the batch: the few numbers that differ tell which blocks, and these are carried over to the new section,
- * unless the batch relied on one of them.
+ * unless the batch relied on one of them. The biomes of a section are kept the same way.
  * <p>
  * A read made while the world's thread writes may mix the two states of a section. It is harmless: such a copy is equal to neither, or to the
  * latest one, and only the comparison made on the server thread counts.
@@ -102,9 +113,18 @@ public final class ServerBlockBatch implements BlockBatch {
     }
 
     private @Nullable Section section(final int x, final int y, final int z) {
-        if (y < this.minY || y > this.maxY) {
-            return null;
+        return y < this.minY || y > this.maxY ? null : this.column(x, z).section(y - this.minY >> 4);
+    }
+
+    private @Nullable Biomes biomes(final int x, final int y, final int z) {
+        final Biomes biomes = y < this.minY || y > this.maxY ? null : this.column(x, z).biomes(y - this.minY >> 4);
+        if (biomes != null) {
+            biomes.relied = true;
         }
+        return biomes;
+    }
+
+    private Column column(final int x, final int z) {
         final int chunkX = x >> 4;
         final int chunkZ = z >> 4;
         Column column = this.last;
@@ -117,7 +137,7 @@ public final class ServerBlockBatch implements BlockBatch {
             }
             this.last = column;
         }
-        return column.section(y - this.minY >> 4);
+        return column;
     }
 
     @Override
@@ -144,16 +164,42 @@ public final class ServerBlockBatch implements BlockBatch {
             return false;
         }
         final int cell = cell(x, y, z);
-        final int before = section.before[cell];
-        if (state != before) {
-            if (state < 0 || state >= Block.BLOCK_STATE_REGISTRY.size() || NOT_PLAIN.get(state) || NOT_PLAIN.get(before)) {
+        final boolean placed = section.placed != null && section.placed.containsKey(cell);
+        if (placed || state != section.before[cell]) {
+            if (state < 0 || state >= Block.BLOCK_STATE_REGISTRY.size() || NOT_PLAIN.get(state) || !placed && NOT_PLAIN.get(section.before[cell])) {
                 return false;
             }
+            if (placed) {
+                section.placed.put(cell, null);
+            }
+        }
+        this.put(section, cell, state);
+        return true;
+    }
+
+    @Override
+    public boolean place(final int x, final int y, final int z, final org.bukkit.block.BlockState block) {
+        final Section section = this.section(x, y, z);
+        if (section == null) {
+            return false;
+        }
+        if (section.placed == null) {
+            section.placed = new Int2ObjectLinkedOpenHashMap<>();
+        }
+        final int cell = cell(x, y, z);
+        section.placed.put(cell, block instanceof final CraftBlockEntityState<?> holder ? holder.getSnapshotNBT() : null);
+        this.put(section, cell, Block.getId(((CraftBlockState) block).getHandle()));
+        this.prepared = false;
+        return true;
+    }
+
+    private void put(final Section section, final int cell, final int state) {
+        section.read[cell >>> 6] |= 1L << cell;
+        if (state != section.before[cell]) {
             section.changed[cell >>> 6] |= 1L << cell;
         } else {
             section.changed[cell >>> 6] &= ~(1L << cell);
         }
-        section.read[cell >>> 6] |= 1L << cell;
         if (section.now[cell] != state) {
             if (section.now == section.before) {
                 section.now = section.before.clone();
@@ -161,7 +207,48 @@ public final class ServerBlockBatch implements BlockBatch {
             section.now[cell] = (char) state;
             this.prepared = false;
         }
+    }
+
+    @Override
+    public org.bukkit.block.@Nullable Biome biome(final int x, final int y, final int z) {
+        final Biomes biomes = this.biomes(x, y, z);
+        return biomes == null ? null : CraftBiome.minecraftHolderToBukkit(biomes.get(cell(x, y, z)));
+    }
+
+    @Override
+    public org.bukkit.block.@Nullable Biome biomeOfSection(final int x, final int y, final int z) {
+        final Biomes biomes = this.biomes(x, y, z);
+        final Holder<Biome> only = biomes == null ? null : biomes.only();
+        return only == null ? null : CraftBiome.minecraftHolderToBukkit(only);
+    }
+
+    @Override
+    public boolean setBiome(final int x, final int y, final int z, final org.bukkit.block.Biome biome) {
+        final Biomes biomes = this.biomes(x, y, z);
+        if (biomes == null) {
+            return false;
+        }
+        this.prepared &= !biomes.set(cell(x, y, z), holder(biome));
         return true;
+    }
+
+    @Override
+    public boolean setBiomeOfSection(final int x, final int y, final int z, final org.bukkit.block.Biome biome) {
+        final Biomes biomes = this.biomes(x, y, z);
+        if (biomes == null) {
+            return false;
+        }
+        biomes.setAll(holder(biome));
+        this.prepared = false;
+        return true;
+    }
+
+    private static Holder<Biome> holder(final org.bukkit.block.Biome biome) {
+        final Holder<Biome> holder = CraftBiome.bukkitToMinecraftHolder(biome);
+        if (holder == null) {
+            throw new IllegalArgumentException(biome + " is no biome of this server");
+        }
+        return holder;
     }
 
     @Override
@@ -218,16 +305,20 @@ public final class ServerBlockBatch implements BlockBatch {
         this.used = true;
 
         final Reference2ObjectLinkedOpenHashMap<ServerPlayer, List<Packet<? super ClientGamePacketListener>>> mail = new Reference2ObjectLinkedOpenHashMap<>();
+        final Reference2ObjectLinkedOpenHashMap<ServerPlayer, List<ClientboundChunksBiomesPacket.ChunkBiomeData>> biomes = new Reference2ObjectLinkedOpenHashMap<>();
         final List<Column> lit = new ArrayList<>();
         BoundingBox changed = null;
         BoundingBox hiding = null;
         for (final Column column : this.columns.values()) {
-            if (column.packets.isEmpty()) {
+            if (!column.changes) {
                 continue;
             }
-            column.apply(mail);
+            column.apply(mail, biomes);
             if (!column.light.isEmpty() || !column.turned.isEmpty()) {
                 lit.add(column);
+            }
+            if (column.box == null) {
+                continue;
             }
             changed = enclosing(changed, column.box);
             if (column.hides) {
@@ -240,6 +331,8 @@ public final class ServerBlockBatch implements BlockBatch {
         if (hiding != null) {
             EntityCullingManager.onBlocksChange(this.level, hiding);
         }
+        // one packet for all the chunks: a client redraws the chunks around each packet it gets
+        biomes.forEach((player, chunks) -> mail.computeIfAbsent(player, p -> new ArrayList<>()).add(new ClientboundChunksBiomesPacket(chunks)));
         mail.forEach((player, packets) -> player.connection.send(packets.size() == 1 ? packets.getFirst() : new ClientboundBundlePacket(packets)));
         if (!lit.isEmpty()) {
             final ThreadedLevelLightEngine engine = this.level.getChunkSource().getLightEngine();
@@ -272,6 +365,7 @@ public final class ServerBlockBatch implements BlockBatch {
         private final int z;
         private final @Nullable LevelChunk chunk;
         private final @Nullable Section[] sections;
+        private final @Nullable Biomes[] biomes;
 
         private final List<Heights> heights = new ArrayList<>(4);
         private final int[] tops = new int[16 * 16];
@@ -282,9 +376,13 @@ public final class ServerBlockBatch implements BlockBatch {
         private final List<SectionPos> turned = new ArrayList<>();
         private final List<Packet<? super ClientGamePacketListener>> packets = new ArrayList<>();
         private boolean sureOfHeights;
-        /** The changed sections, and whether one of their blocks starts or stops hiding what is behind it. */
-        private BoundingBox box = new BoundingBox(BlockPos.ZERO);
+        private boolean changes;
+        /** The sections with changed blocks (null: none), and whether one of these blocks starts or stops hiding what is behind it. */
+        private @Nullable BoundingBox box;
         private boolean hides;
+        /** What the players are sent of the biomes; null: they do not change. */
+        private ClientboundChunksBiomesPacket.@Nullable ChunkBiomeData biomeData;
+        private boolean sureOfBiomes;
 
         private Column(final ServerLevel level, final int x, final int z) {
             this.level = level;
@@ -292,6 +390,7 @@ public final class ServerBlockBatch implements BlockBatch {
             this.z = z;
             this.chunk = level.getChunkSource().getChunkAtIfLoadedImmediately(x, z);
             this.sections = new Section[level.getSectionsCount()];
+            this.biomes = new Biomes[this.sections.length];
         }
 
         private @Nullable Section section(final int index) {
@@ -303,8 +402,19 @@ public final class ServerBlockBatch implements BlockBatch {
             return section;
         }
 
+        private @Nullable Biomes biomes(final int index) {
+            Biomes biomes = this.biomes[index];
+            if (biomes == null && this.chunk != null) {
+                biomes = new Biomes(this.chunk.getSections()[index].biomes);
+                this.biomes[index] = biomes;
+            }
+            return biomes;
+        }
+
         private void prepare() {
             this.sureOfHeights = true;
+            this.changes = false;
+            this.box = null;
             this.hides = false;
             this.heights.clear();
             this.light.clear();
@@ -318,19 +428,49 @@ public final class ServerBlockBatch implements BlockBatch {
                     continue;
                 }
                 section.next = null;
+                final SectionPos at = SectionPos.of(this.x, this.level.getSectionYFromSectionIndex(index), this.z);
                 if (section.changes() != 0) {
                     final int bottom = this.level.getMinY() + (index << 4);
                     lowest = Math.min(lowest, bottom);
                     highest = Math.max(highest, bottom + 15);
-                    section.prepare(SectionPos.of(this.x, this.level.getSectionYFromSectionIndex(index), this.z), this.light, this.packets);
+                    section.prepare(at, this.light, this.packets);
+                    this.changes = true;
                     this.hides |= section.hides;
                     this.findTops(section, bottom);
+                }
+                if (section.placed != null) {
+                    section.fill(this.level, at, this.packets);
+                    this.changes = true;
                 }
             }
             if (lowest <= highest) {
                 this.box = new BoundingBox(this.x << 4, lowest, this.z << 4, (this.x << 4) + 15, highest, (this.z << 4) + 15);
                 this.prepareHeights();
             }
+            this.prepareBiomes();
+        }
+
+        private void prepareBiomes() {
+            this.biomeData = null;
+            boolean changed = false;
+            for (final Biomes biomes : this.biomes) {
+                changed |= biomes != null && biomes.prepare();
+            }
+            if (!changed) {
+                return;
+            }
+            // the packet holds the biomes of the whole chunk
+            int size = 0;
+            for (int index = 0; index < this.biomes.length; index++) {
+                size += this.biomes(index).size();
+            }
+            final byte[] bytes = new byte[size];
+            final FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes).writerIndex(0));
+            for (final Biomes biomes : this.biomes) {
+                biomes.write(buffer);
+            }
+            this.biomeData = new ClientboundChunksBiomesPacket.ChunkBiomeData(this.chunk.getPos(), bytes);
+            this.changes = true;
         }
 
         /** The highest changed block of each column of blocks; sections come from the top down. */
@@ -415,10 +555,20 @@ public final class ServerBlockBatch implements BlockBatch {
                     return false;
                 }
             }
+            this.sureOfBiomes = true;
+            for (int index = 0; index < live.length; index++) {
+                final Biomes biomes = this.biomes[index];
+                if (biomes != null && !biomes.isStill(live[index])) {
+                    if (biomes.relied) {
+                        return false;
+                    }
+                    this.sureOfBiomes = false;
+                }
+            }
             return true;
         }
 
-        private void apply(final Map<ServerPlayer, List<Packet<? super ClientGamePacketListener>>> mail) {
+        private void apply(final Map<ServerPlayer, List<Packet<? super ClientGamePacketListener>>> mail, final Map<ServerPlayer, List<ClientboundChunksBiomesPacket.ChunkBiomeData>> biomes) {
             final LevelChunk chunk = this.chunk;
             final LevelChunkSection[] live = chunk.getSections();
             boolean sure = this.sureOfHeights;
@@ -444,6 +594,15 @@ public final class ServerBlockBatch implements BlockBatch {
                     this.level.getChunkSource().onSectionEmptinessChanged(this.x, sectionY, this.z, isEmpty);
                 }
             }
+            for (int index = 0; index < live.length; index++) {
+                final Section section = this.sections[index];
+                if (section != null && section.placed != null) {
+                    section.settle(this.level, chunk, this.level.getMinY() + (index << 4));
+                }
+                if (this.biomes[index] != null && this.biomes[index].next != null) {
+                    live[index].biomes = this.biomes[index].next;
+                }
+            }
             for (final Heights heights : this.heights) {
                 final Heightmap current = chunk.heightmaps.get(heights.type);
                 if (!sure || current != heights.live || !Arrays.equals(heights.raw, current.getRawData())) {
@@ -460,8 +619,16 @@ public final class ServerBlockBatch implements BlockBatch {
 
             final NewChunkHolder holder = ((ChunkSystemServerLevel) this.level).moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolder(this.x, this.z);
             if (holder != null) {
+                if (this.biomeData != null && !this.sureOfBiomes) {
+                    this.biomeData = new ClientboundChunksBiomesPacket.ChunkBiomeData(chunk);
+                }
                 for (final ServerPlayer player : ((ChunkSystemChunkHolder) holder.vanillaChunkHolder).moonrise$getPlayers(false)) {
-                    mail.computeIfAbsent(player, p -> new ArrayList<>()).addAll(this.packets);
+                    if (!this.packets.isEmpty()) {
+                        mail.computeIfAbsent(player, p -> new ArrayList<>()).addAll(this.packets);
+                    }
+                    if (this.biomeData != null) {
+                        biomes.computeIfAbsent(player, p -> new ArrayList<>()).add(this.biomeData);
+                    }
                 }
             }
         }
@@ -550,6 +717,9 @@ public final class ServerBlockBatch implements BlockBatch {
         private boolean hides;
         /** The blocks something else has changed here since the copy, by cell; null: none. */
         private @Nullable Int2ObjectOpenHashMap<BlockState> others;
+        /** The blocks given with what they hold (null: nothing), by cell, then their block entities; null: none. */
+        private @Nullable Int2ObjectLinkedOpenHashMap<@Nullable CompoundTag> placed;
+        private final Int2ObjectOpenHashMap<BlockEntity> filled = new Int2ObjectOpenHashMap<>(0);
 
         private Section(final LevelChunkSection live, final PalettedContainer.Data<BlockState> data, final long[] raw, final char[] before) {
             this.live = live;
@@ -646,6 +816,50 @@ public final class ServerBlockBatch implements BlockBatch {
             packets.add(count == 1 ? new ClientboundBlockUpdatePacket(section.relativeToBlockPos(positions[0]), states[0]) : new ClientboundSectionBlocksUpdatePacket(section, positions, states));
         }
 
+        /** Makes the block entities of the {@link #placed} blocks, and what the players are sent of them. */
+        private void fill(final ServerLevel level, final SectionPos section, final List<Packet<? super ClientGamePacketListener>> packets) {
+            this.filled.clear();
+            this.placed.forEach((cell, tag) -> {
+                final BlockState state = Block.stateById(this.now[cell]);
+                if (!state.hasBlockEntity()) {
+                    return;
+                }
+                final BlockPos pos = new BlockPos(section.minBlockX() + (cell & 15), section.minBlockY() + (cell >>> 8), section.minBlockZ() + (cell >>> 4 & 15));
+                BlockEntity entity = tag == null ? null : BlockEntity.loadStatic(pos, state, tag, level.registryAccess());
+                if (entity == null) {
+                    entity = ((EntityBlock) state.getBlock()).newBlockEntity(pos, state);
+                }
+                if (entity == null) {
+                    return;
+                }
+                entity.setLevel(level);
+                this.filled.put((int) cell, entity);
+                final Packet<ClientGamePacketListener> packet = entity.getUpdatePacket();
+                if (packet != null) {
+                    packets.add(packet);
+                }
+            });
+        }
+
+        /** The blocks are in the world: what they hold takes the place of what the old ones held. */
+        private void settle(final ServerLevel level, final LevelChunk chunk, final int bottom) {
+            for (final int cell : this.placed.keySet()) {
+                final BlockPos pos = new BlockPos((chunk.getPos().x() << 4) + (cell & 15), bottom + (cell >>> 8), (chunk.getPos().z() << 4) + (cell >>> 4 & 15));
+                final BlockState old = Block.stateById(this.before[cell]);
+                final BlockState state = Block.stateById(this.now[cell]);
+                if (old.hasBlockEntity()) {
+                    chunk.removeBlockEntity(pos);
+                }
+                final BlockEntity entity = this.filled.get(cell);
+                if (entity != null) {
+                    chunk.addAndRegisterBlockEntity(entity);
+                }
+                if (old != state && (PoiTypes.hasPoi(old) || PoiTypes.hasPoi(state))) {
+                    level.updatePOIOnBlockStateChange(pos, old, state);
+                }
+            }
+        }
+
         private static PalettedContainer<BlockState> pack(final PalettedContainer<BlockState> like, final char[] states) {
             final CharOpenHashSet different = new CharOpenHashSet();
             char last = states[0];
@@ -729,6 +943,122 @@ public final class ServerBlockBatch implements BlockBatch {
                 this.others.forEach((cell, state) -> this.next.setBlockState(cell & 15, cell >>> 8, cell >>> 4 & 15, state));
             }
             return this.next;
+        }
+    }
+
+    /** The biomes of a section, one for each block. */
+    private static final class Biomes {
+        private final PalettedContainer<Holder<Biome>> live;
+        private final PalettedContainer.Data<Holder<Biome>> data;
+        private final PalettedContainer.Data<Holder<Biome>> copy;
+        /** What they become: the same one everywhere, or one for each block; both null: they stay. */
+        private @Nullable Holder<Biome> all;
+        private Holder<Biome> @Nullable [] now;
+        /** The caller has looked at one of them, or changed it. */
+        private boolean relied;
+        private @Nullable PalettedContainer<Holder<Biome>> next;
+
+        private Biomes(final PalettedContainer<Holder<Biome>> live) {
+            this.live = live;
+            this.data = live.data;
+            this.copy = this.data.copy();
+        }
+
+        private Holder<Biome> before(final int cell) {
+            return this.copy.palette().valueFor(this.copy.storage().get(cell));
+        }
+
+        private Holder<Biome> get(final int cell) {
+            return this.now != null ? this.now[cell] : this.all != null ? this.all : this.before(cell);
+        }
+
+        @SuppressWarnings("unchecked")
+        private boolean set(final int cell, final Holder<Biome> biome) {
+            if (this.get(cell) == biome) {
+                return false;
+            }
+            if (this.now == null) {
+                final Holder<Biome>[] now = new Holder[CELLS];
+                for (int i = 0; i < CELLS; i++) {
+                    now[i] = this.get(i);
+                }
+                this.now = now;
+                this.all = null;
+            }
+            this.now[cell] = biome;
+            return true;
+        }
+
+        private void setAll(final Holder<Biome> biome) {
+            this.all = biome;
+            this.now = null;
+        }
+
+        private @Nullable Holder<Biome> only() {
+            final Holder<Biome> first = this.get(0);
+            if (this.now != null || this.all == null && this.copy.storage().getRaw().length != 0) {
+                for (int cell = 1; cell < CELLS; cell++) {
+                    if (this.get(cell) != first) {
+                        return null;
+                    }
+                }
+            }
+            return first;
+        }
+
+        /** Whether one of them changes. */
+        private boolean prepare() {
+            this.next = null;
+            if (this.now == null) {
+                final Holder<Biome> all = this.all;
+                if (all == null) {
+                    return false;
+                }
+                this.all = null;
+                final boolean same = this.only() == all;
+                this.all = all;
+                if (!same) {
+                    this.next = this.live.recreate(all, 0);
+                }
+                return !same;
+            }
+            final Set<Holder<Biome>> different = new ReferenceOpenHashSet<>();
+            boolean changed = false;
+            Holder<Biome> last = null;
+            for (int cell = 0; cell < CELLS; cell++) {
+                changed |= this.now[cell] != this.before(cell);
+                if (this.now[cell] != last) {
+                    last = this.now[cell];
+                    different.add(last);
+                }
+            }
+            if (!changed) {
+                return false;
+            }
+            this.next = this.live.recreate(this.now[0], Mth.ceillog2(different.size()));
+            if (different.size() > 1) {
+                for (int cell = 0; cell < CELLS; cell++) {
+                    this.next.set(cell, this.now[cell]);
+                }
+            }
+            return true;
+        }
+
+        private PalettedContainer.Data<Holder<Biome>> prepared() {
+            return this.next == null ? this.copy : this.next.data;
+        }
+
+        private int size() {
+            return this.prepared().getSerializedSize(this.live.strategy.globalMap());
+        }
+
+        private void write(final FriendlyByteBuf buffer) {
+            this.prepared().write(buffer, this.live.strategy.globalMap(), null, 0);
+        }
+
+        /** Whether the world still has the biomes this copy was made of. */
+        private boolean isStill(final LevelChunkSection section) {
+            return section.biomes == this.live && this.live.data == this.data && Arrays.equals(this.copy.storage().getRaw(), this.data.storage().getRaw());
         }
     }
 }

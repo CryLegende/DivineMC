@@ -2,10 +2,13 @@ package org.bxteam.divinemc.block;
 
 import java.util.function.BooleanSupplier;
 import org.bukkit.World;
+import org.bukkit.block.Biome;
+import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Many block changes in one world, worked out on any thread and put into the world by the server thread in one go.
+ * Many changes of blocks and biomes in one world, worked out on any thread and put into the world by the server thread in one go.
  *
  * <p>A batch works on its own copy of the 16x16x16 chunk sections, taken the first time each one is read. Everything that takes time
  * happens on that copy: reading blocks, deciding, changing them, then {@link #prepare()}, which builds the new sections, their
@@ -44,8 +47,9 @@ public interface BlockBatch {
     }
 
     /**
-     * Whether a batch can place and remove a block in this state. False for the ones that are more than a state: they have a block
-     * entity (chest, sign, hopper...) or are a point of interest (bed, workstation, lodestone...). They can still be read.
+     * Whether {@link #set} can place and remove a block in this state. False for the ones that are more than a state: they have a block
+     * entity (chest, sign, hopper...) or are a point of interest (bed, workstation, lodestone...). They can still be read, and
+     * {@linkplain #place placed}.
      */
     static boolean isPlain(final int state) {
         return BlockBatchProvider.INSTANCE.isPlain(state);
@@ -68,6 +72,17 @@ public interface BlockBatch {
     boolean set(int x, int y, int z, int state);
 
     /**
+     * Puts this block here with what it holds: the text of a sign, the items of a chest, the skin of a head. Any block will do, and it
+     * takes the place of any other: what the old one held is gone, without a drop. Unlike {@link #set}, it also replaces a block that
+     * looks the same.
+     *
+     * @param block a state that belongs to no block of a world: {@link BlockData#createBlockState()}, or one read from a structure. Its
+     *              own position does not count. It is copied: changing it afterwards changes nothing here
+     * @return false if the block here cannot be read
+     */
+    boolean place(int x, int y, int z, BlockState block);
+
+    /**
      * Gives this block the shape its neighbours in the batch give it, as when a player places it: fences, walls, panes and stairs
      * connect.
      *
@@ -75,7 +90,27 @@ public interface BlockBatch {
      */
     int connect(int x, int y, int z);
 
-    /** How many blocks differ from the world as the batch has read it. */
+    /** The biome of this block, with the changes made since by the batch; null if it cannot be read. {@link #commit} fails if a biome of this section has changed by then. */
+    @Nullable Biome biome(int x, int y, int z);
+
+    /** The biome of the 16x16x16 section this block is in when all its blocks have the same one; null if they do not, or it cannot be read. */
+    @Nullable Biome biomeOfSection(int x, int y, int z);
+
+    /**
+     * Gives this biome to this block. The players are sent the biomes of the chunk, not its blocks.
+     *
+     * @return false if the biome here cannot be read
+     */
+    boolean setBiome(int x, int y, int z, Biome biome);
+
+    /**
+     * Gives this biome to the whole 16x16x16 section this block is in, at once.
+     *
+     * @return false if it cannot be read
+     */
+    boolean setBiomeOfSection(int x, int y, int z, Biome biome);
+
+    /** How many blocks differ from the world as the batch has read it. Biomes, and blocks {@linkplain #place placed} over their like, are not counted. */
     int changes();
 
     /** Builds everything {@link #commit} needs. Any thread; to do again after another change. */
@@ -86,7 +121,7 @@ public interface BlockBatch {
      *
      * @param last called once it is certain that the blocks can change and just before they do; false gives up, with nothing changed. The
      *             place to take what the change costs: nothing can come between the two
-     * @return false if nothing was changed: a block the batch relied on is different now, a chunk is no longer loaded, or {@code last} gave up
+     * @return false if nothing was changed: a block or a biome the batch relied on is different now, a chunk is no longer loaded, or {@code last} gave up
      */
     boolean commit(BooleanSupplier last);
 }
