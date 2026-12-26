@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.bxteam.divinemc.config.DivineConfig;
@@ -98,6 +99,17 @@ public final class EntityCullingManager {
         final int traceDistance = DivineConfig.NetworkCategory.raytraceCullingMaxTraceDistance;
         for (final PlayerCullTracker tracker : TRACKERS) {
             tracker.notifyBlockChange(level, pos, traceDistance);
+        }
+    }
+
+    /** {@link #onBlockChange} for all the blocks changed together in this box. */
+    public static void onBlocksChange(final Level level, final BoundingBox box) {
+        if (!DivineConfig.NetworkCategory.raytraceCullingEnabled || TRACKERS.isEmpty()) {
+            return;
+        }
+        final int traceDistance = DivineConfig.NetworkCategory.raytraceCullingMaxTraceDistance;
+        for (final PlayerCullTracker tracker : TRACKERS) {
+            tracker.notifyBlocksChange(level, box, traceDistance);
         }
     }
 

@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 26 Dec 2026 06:22:23 +0100
+Subject: [PATCH] SkyHand: Block batches
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
+index ef896fd3cad9ad8b67f5048fab2cfe28559bdca5..011d7e00a3e559347aa1db8fc74e32cc62954050 100644
+--- a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
+@@ -803,6 +803,23 @@ public final class StarLightInterface {
+             return ret;
+         }
+ 
++        // SkyHand start - Block batches
++        /** The positions must be immutable and inside the world. */
++        public ServerChunkTasks skyhand$queueBlockChanges(final int chunkX, final int chunkZ, final Set<BlockPos> positions) {
++            final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(chunkX, chunkZ), (final long keyInMap, ServerChunkTasks valueInMap) -> {
++                if (valueInMap == null) {
++                    valueInMap = new ServerChunkTasks(keyInMap, ServerLightQueue.this.lightInterface, ServerLightQueue.this);
++                }
++                valueInMap.changedPositions.addAll(positions);
++                return valueInMap;
++            });
++
++            ret.schedule();
++
++            return ret;
++        }
++        // SkyHand end - Block batches
++
+         @Override
+         public ServerChunkTasks queueSectionChange(final SectionPos pos, final boolean newEmptyValue) {
+             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {
+diff --git a/net/minecraft/network/protocol/game/ClientboundSectionBlocksUpdatePacket.java b/net/minecraft/network/protocol/game/ClientboundSectionBlocksUpdatePacket.java
+index a66d8fe21b7c162340ea2f6ac0b02de6093ad3b8..445cc37d5a838f572b568b93dc0c2113390b5df8 100644
+--- a/net/minecraft/network/protocol/game/ClientboundSectionBlocksUpdatePacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundSectionBlocksUpdatePacket.java
+@@ -48,6 +48,13 @@ public class ClientboundSectionBlocksUpdatePacket implements Packet<ClientGamePa
+         this.states = blockChanges.values().toArray(new BlockState[0]);
+     }
+     // Paper end - Multi Block Change API
++    // SkyHand start - Block batches
++    public ClientboundSectionBlocksUpdatePacket(final SectionPos sectionPos, final short[] positions, final BlockState[] states) {
++        this.sectionPos = sectionPos;
++        this.positions = positions;
++        this.states = states;
++    }
++    // SkyHand end - Block batches
+ 
+ 
+     private ClientboundSectionBlocksUpdatePacket(final FriendlyByteBuf input) {
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index d3c147b3d55d0570fd6b070cfbe5b37573abca41..dd059effe1ded0817cc9347becf5e52bc74f3f10 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2096,6 +2096,38 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         } // Paper - option to disable pathfinding updates
+     }
+ 
++    // SkyHand start - Block batches
++    /** What {@link #sendBlockUpdated} does besides telling the players, once for all the blocks changed in this box. */
++    public void skyhand$blocksChanged(final net.minecraft.world.level.levelgen.structure.BoundingBox box) {
++        this.pathTypesByPosCache.skyhand$invalidateAll();
++        if (!this.paperConfig().misc.updatePathfindingOnBlockUpdate) {
++            return;
++        }
++        final List<PathNavigation> navigationsToUpdate = new ObjectArrayList<>();
++        final BlockPos.MutableBlockPos nearest = new BlockPos.MutableBlockPos();
++        for (final Mob mob : this.navigatingMobs) {
++            final PathNavigation navigation = mob.getNavigation();
++            final net.minecraft.world.level.pathfinder.Path path = navigation.getPath();
++            if (path == null || !path.isProcessed() || path.getNodeCount() == 0) {
++                continue;
++            }
++            // the same middle as PathNavigation#shouldRecomputePath: the block of the box nearest to it answers for all of them
++            final net.minecraft.world.level.pathfinder.Node target = path.getEndNode();
++            nearest.set(
++                Math.clamp(net.minecraft.util.Mth.floor((target.x + mob.getX()) / 2.0), box.minX(), box.maxX()),
++                Math.clamp(net.minecraft.util.Mth.floor((target.y + mob.getY()) / 2.0), box.minY(), box.maxY()),
++                Math.clamp(net.minecraft.util.Mth.floor((target.z + mob.getZ()) / 2.0), box.minZ(), box.maxZ())
++            );
++            if (navigation.shouldRecomputePath(nearest)) {
++                navigationsToUpdate.add(navigation);
++            }
++        }
++        for (final PathNavigation navigation : navigationsToUpdate) {
++            navigation.recomputePath();
++        }
++    }
++    // SkyHand end - Block batches
++
+     // SkyHand start - Skip block updates players cannot see
+     /**
+      * Whether a block change is kept from the players: the block looks exactly the same before and after, or it is a
+diff --git a/net/minecraft/server/level/ThreadedLevelLightEngine.java b/net/minecraft/server/level/ThreadedLevelLightEngine.java
+index 66e742d14465d21d7f419023ac9f70033f28e6f7..f09eba403b2bc9e1c9c73cbc2c5782e75cd5fcf5 100644
+--- a/net/minecraft/server/level/ThreadedLevelLightEngine.java
++++ b/net/minecraft/server/level/ThreadedLevelLightEngine.java
+@@ -194,6 +194,13 @@ public class ThreadedLevelLightEngine extends LevelLightEngine implements AutoCl
+         // Paper end - rewrite chunk system
+     }
+ 
++    // SkyHand start - Block batches
++    /** {@link #checkBlock} for many blocks of one chunk, from any thread. */
++    public void skyhand$checkBlocks(final int chunkX, final int chunkZ, final java.util.Set<BlockPos> positions) {
++        this.queueTaskForSection(chunkX, 0, chunkZ, () -> this.starlight$getLightEngine().getServerLightQueue().skyhand$queueBlockChanges(chunkX, chunkZ, positions));
++    }
++    // SkyHand end - Block batches
++
+     protected void updateChunkStatus(final ChunkPos pos) {
+         // Paper - rewrite chunk system
+     }
+diff --git a/net/minecraft/world/level/pathfinder/PathTypeCache.java b/net/minecraft/world/level/pathfinder/PathTypeCache.java
+index 1a50ec0d56bb4b9c3b0958a0281028c8eff1000c..21d44ad04fcc1382f00d1e874a5538bcb3934de0 100644
+--- a/net/minecraft/world/level/pathfinder/PathTypeCache.java
++++ b/net/minecraft/world/level/pathfinder/PathTypeCache.java
+@@ -37,6 +37,12 @@ public class PathTypeCache {
+         }
+     }
+ 
++    // SkyHand start - Block batches
++    public void skyhand$invalidateAll() {
++        java.util.Arrays.fill(this.pathTypes, null);
++    }
++    // SkyHand end - Block batches
++
+     private static int index(final long pos) {
+         return (int)HashCommon.mix(pos) & 4095;
+     }

@@ -19,6 +19,7 @@ import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.bxteam.divinemc.config.DivineConfig;
@@ -100,6 +101,18 @@ public final class PlayerCullTracker implements Runnable {
         if (Math.abs(pos.getX() - cam.x) <= traceDistance
             && Math.abs(pos.getY() - cam.y) <= traceDistance
             && Math.abs(pos.getZ() - cam.z) <= traceDistance) {
+            this.cacheDirty = true;
+        }
+    }
+
+    void notifyBlocksChange(final net.minecraft.world.level.Level level, final BoundingBox box, final int traceDistance) {
+        if (this.cacheDirty || this.lastLevel != level) {
+            return;
+        }
+        final Vec3 cam = this.lastCameraPos;
+        if (cam.x + traceDistance >= box.minX() && cam.x - traceDistance <= box.maxX()
+            && cam.y + traceDistance >= box.minY() && cam.y - traceDistance <= box.maxY()
+            && cam.z + traceDistance >= box.minZ() && cam.z - traceDistance <= box.maxZ()) {
             this.cacheDirty = true;
         }
     }
