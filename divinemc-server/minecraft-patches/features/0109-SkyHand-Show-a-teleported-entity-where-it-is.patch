@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sun, 27 Dec 2026 08:17:23 +0100
+Subject: [PATCH] SkyHand: Show a teleported entity where it is
+
+
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 8be327620693ad0ef293265b6fa2a7ab041862fe..299c4cc051a97fc18b223cca49ee76f351e82b1c 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -472,10 +472,16 @@ public class ServerEntity {
+ 
+     // Paper start - Sync entity tracker on teleport
+     public void onTeleport() {
++        // SkyHand start - Show a teleported entity where it is
++        this.skyhand$onTeleport(null);
++    }
++
++    private void skyhand$onTeleport(final @Nullable ServerPlayer newViewer) {
++        // SkyHand end - Show a teleported entity where it is
+         if (this.skyhand$lod != null) this.skyhand$lod.onTeleport(this.trackDelta); // SkyHand - Movement level of detail
+         final Vec3 position = this.entity.trackingPosition();
+         this.interpolationTracker.clear();
+-        this.synchronizer.sendToTrackingPlayers(ClientboundEntityPositionSyncPacket.of(this.entity, PositionPath.of(position)));
++        this.synchronizer.sendToTrackingPlayersFiltered(ClientboundEntityPositionSyncPacket.of(this.entity, PositionPath.of(position)), viewer -> viewer != newViewer); // SkyHand - Show a teleported entity where it is
+         this.positionCodec.setBase(position);
+         this.lastSentYRot = Mth.packDegrees(this.entity.getYRot());
+         this.lastSentXRot = Mth.packDegrees(this.entity.getXRot());
+@@ -485,6 +491,27 @@ public class ServerEntity {
+     }
+     // Paper end - Sync entity tracker on teleport
+ 
++    // SkyHand start - Show a teleported entity where it is
++    /**
++     * A new viewer gets the entity at the last position sent, because the next moves are relative to it. Paper refreshes that position
++     * when it teleports an entity, but not a player: he showed up at the place he left until his next update, and what plugins mount
++     * on him with packets was taken there, in chunks the client does not have, where it never ticks it again. The players who already
++     * see the entity are told first, so the new one starts from the right place and needs no correction.
++     */
++    private void skyhand$catchUp(final ServerPlayer newViewer) {
++        final Vec3 position = this.entity.trackingPosition();
++        if (!VecDeltaCodec.isDeltaTooBig(this.positionCodec.encodeX(position), this.positionCodec.encodeY(position), this.positionCodec.encodeZ(position))
++            || this.entity.getMoveSimulationType() == net.minecraft.world.entity.MoveSimulationType.SERVER_AND_CLIENT) {
++            return;
++        }
++        if (this.entity.isPassenger()) {
++            this.positionCodec.setBase(position);
++        } else {
++            this.skyhand$onTeleport(newViewer);
++        }
++    }
++    // SkyHand end - Show a teleported entity where it is
++
+     public void removePairing(final ServerPlayer player) {
+         // Paper start - Rework map holder tracking
+         if (this.mapFrameViewers.remove(player)) {
+@@ -496,6 +523,7 @@ public class ServerEntity {
+     }
+ 
+     public void addPairing(final ServerPlayer player) {
++        this.skyhand$catchUp(player); // SkyHand - Show a teleported entity where it is
+         List<Packet<? super ClientGamePacketListener>> packets = new ArrayList<>();
+         this.sendPairingData(player, packets::add);
+         player.connection.send(new ClientboundBundlePacket(packets));
