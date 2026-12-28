@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Mon, 28 Dec 2026 21:07:04 +0100
+Subject: [PATCH] SkyHand: Command tree read again when a plugin changes it
+
+
+diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
+index defee4b6336e8b08aec475f20cb01d648b858e38..ec4b67f6979451aa53cf51748445440ad2071a7b 100644
+--- a/net/minecraft/commands/Commands.java
++++ b/net/minecraft/commands/Commands.java
+@@ -495,7 +495,12 @@ public class Commands {
+         // SkyHand end - No command tree from a stopping server
+         // Paper start - Perf: Async command map building
+         COMMAND_SENDING_POOL.execute(() -> {
+-            final com.mojang.brigadier.tree.RootCommandNode<net.minecraft.commands.suggestions.SuggestionContext> usableCommandRoot = this.suggestionBox.buildUsableCommandRoot(player);
++            // SkyHand start - Command tree built again when a plugin changes the commands meanwhile
++            final com.mojang.brigadier.tree.RootCommandNode<net.minecraft.commands.suggestions.SuggestionContext> usableCommandRoot = this.skyhand$usableCommandRoot(player);
++            if (usableCommandRoot == null) {
++                return;
++            }
++            // SkyHand end - Command tree built again when a plugin changes the commands meanwhile
+ 
+             final java.util.Collection<String> bukkit = new java.util.LinkedHashSet<>();
+             for (final com.mojang.brigadier.tree.CommandNode<net.minecraft.commands.suggestions.SuggestionContext> node : usableCommandRoot.getChildren()) {
+@@ -524,6 +529,29 @@ public class Commands {
+         // Paper end - Perf: Async command map building
+     }
+ 
++    // SkyHand start - Command tree built again when a plugin changes the commands meanwhile
++    /**
++     * The commands this player may use, read off the main thread. Loading, reloading or unloading a plugin while the server runs
++     * changes the tree under the reader: wait a tick and read it again. Null when the player left or it never stays still: whoever
++     * changed the commands sends them to everyone again when done.
++     */
++    private com.mojang.brigadier.tree.@org.jspecify.annotations.Nullable RootCommandNode<net.minecraft.commands.suggestions.SuggestionContext> skyhand$usableCommandRoot(final ServerPlayer player) {
++        for (int attempt = 0; attempt < 10 && !player.hasDisconnected(); attempt++) {
++            try {
++                return this.suggestionBox.buildUsableCommandRoot(player);
++            } catch (final java.util.ConcurrentModificationException changing) {
++                try {
++                    Thread.sleep(50L);
++                } catch (final InterruptedException interrupted) {
++                    Thread.currentThread().interrupt();
++                    return null;
++                }
++            }
++        }
++        return null;
++    }
++    // SkyHand end - Command tree built again when a plugin changes the commands meanwhile
++
+     public static LiteralArgumentBuilder<CommandSourceStack> literal(final String literal) {
+         return LiteralArgumentBuilder.literal(literal);
+     }
