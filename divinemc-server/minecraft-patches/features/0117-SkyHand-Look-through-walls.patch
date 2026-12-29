@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 09:38:48 +0100
+Subject: [PATCH] SkyHand: Look through walls
+
+
+diff --git a/net/minecraft/world/level/chunk/LevelChunkSection.java b/net/minecraft/world/level/chunk/LevelChunkSection.java
+index 0d3ce2df161da11ef5a6421a62267a7f964a06e5..3fbdafb7b1b2638cd0eab3e2528ee49b633dc451 100644
+--- a/net/minecraft/world/level/chunk/LevelChunkSection.java
++++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
+@@ -41,6 +41,37 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+     }
+     // Paper end - block counting
+ 
++    // SkyHand start - Look through walls
++    /** What {@link #skyhand$solid()} answers when nothing here hides anything: never written to. */
++    public static final long[] SKYHAND$NOTHING_SOLID = new long[64];
++    private static final java.lang.invoke.VarHandle SKYHAND$SOLID = ca.spottedleaf.concurrentutil.util.ConcurrentUtil.getVarHandle(LevelChunkSection.class, "skyhand$solid", long[].class);
++    /** Null until someone looks through this section, and again once one of these blocks changed. Empty while a thread reads it. */
++    private volatile long[] skyhand$solid;
++
++    /** The blocks of this section that hide what is behind them, a bit each: {@code y << 8 | z << 4 | x}. From any thread. */
++    public final long[] skyhand$solid() {
++        if (this.hasOnlyAir()) {
++            return SKYHAND$NOTHING_SOLID;
++        }
++        final long[] known = this.skyhand$solid;
++        if (known != null && known.length != 0) {
++            return known;
++        }
++        // a block that changes from here on takes this mark away, and what was read is then used once and not kept
++        final long[] mark = new long[0];
++        SKYHAND$SOLID.setVolatile(this, mark);
++        java.lang.invoke.VarHandle.fullFence();
++        final long[] solid = new long[64];
++        for (int index = 0; index < 4096; index++) {
++            if (this.states.get(index & 15, index >>> 8, index >>> 4 & 15).isSolidRender()) {
++                solid[index >>> 6] |= 1L << index;
++            }
++        }
++        SKYHAND$SOLID.compareAndSet(this, mark, solid);
++        return solid;
++    }
++    // SkyHand end - Look through walls
++
+     private LevelChunkSection(final LevelChunkSection source) {
+         this.nonEmptyBlockCount = source.nonEmptyBlockCount;
+         this.fluidCount = source.fluidCount;
+@@ -165,6 +196,14 @@ public class LevelChunkSection implements ca.spottedleaf.moonrise.patches.block_
+         }
+ 
+         this.updateBlockCallback(sectionX, sectionY, sectionZ, state, previous); // Paper - block counting
++        // SkyHand start - Look through walls
++        if (previous.isSolidRender() != state.isSolidRender()) {
++            java.lang.invoke.VarHandle.fullFence(); // the block is changed before the map is looked at
++            if (this.skyhand$solid != null) {
++                this.skyhand$solid = null;
++            }
++        }
++        // SkyHand end - Look through walls
+ 
+         return previous;
+     }

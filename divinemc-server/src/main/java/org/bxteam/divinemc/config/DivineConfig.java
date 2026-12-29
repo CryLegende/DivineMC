@@ -1354,6 +1354,9 @@ public class DivineConfig {
         public static double raytraceCullingForceVisibleRadius = 4.0D;
         public static long raytraceCullingVisibilityTimeoutMs = 1000L;
         public static double raytraceCullingAabbExpansion = 0.5D;
+        public static boolean raytraceCullingFollowPing = true; // SkyHand - Look through walls
+        public static boolean raytraceCullingThirdPerson = true; // SkyHand - Look through walls
+        public static boolean raytraceCullingCullNamed = true; // SkyHand - Look through walls
         public static int raytraceCullingBoundingBoxLimit = 20;
         public static boolean raytraceCullingCullPlayers = true;
         public static boolean raytraceCullingSkipMarkerArmorStands = true;
@@ -1551,8 +1554,10 @@ public class DivineConfig {
                 "",
                 "Visibility is checked asynchronously via raytracing; when a hidden entity comes",
                 "into view it is re-tracked within one check interval plus one tracker tick.",
-                "Players with very high ping may notice entities appearing slightly late when",
-                "peeking around corners.");
+                // SkyHand start - Look through walls
+                "Plugins can have what they draw in packets (models, texts) looked at too, with",
+                "org.bxteam.divinemc.visibility.HiddenBoxes.");
+                // SkyHand end - Look through walls
             raytraceCullingThreads = getInt(ConfigCategory.NETWORK.key("raytrace-entity-culling.threads"), raytraceCullingThreads,
                 "The number of threads used for visibility raytracing. All players share this pool.",
                 "Set to 0 to determine automatically based on CPU core count.");
@@ -1562,9 +1567,7 @@ public class DivineConfig {
                 "at the cost of more raytracing work.");
             raytraceCullingMaxTraceDistance = getInt(ConfigCategory.NETWORK.key("raytrace-entity-culling.max-trace-distance"), raytraceCullingMaxTraceDistance,
                 "The maximum distance in blocks at which entities are raytraced.",
-                "Entities beyond this distance are always visible (never culled).",
-                "NOTE: each player allocates an occlusion cache of (2*distance)^3 / 4 bytes",
-                "(~512KB at 64), so keep this value reasonable.");
+                "Entities beyond this distance are always visible (never culled).");
             raytraceCullingMaxTraceDistance = Math.clamp(raytraceCullingMaxTraceDistance, 16, 160);
             raytraceCullingForceVisibleRadius = getDouble(ConfigCategory.NETWORK.key("raytrace-entity-culling.force-visible-radius"), raytraceCullingForceVisibleRadius,
                 "Entities within this radius of the player are always visible, no raytracing done.");
@@ -1575,18 +1578,32 @@ public class DivineConfig {
             raytraceCullingAabbExpansion = getDouble(ConfigCategory.NETWORK.key("raytrace-entity-culling.aabb-expansion"), raytraceCullingAabbExpansion,
                 "How much the entity bounding box is expanded before raytracing. Larger values",
                 "make entities visible slightly earlier around corners (smoother but less strict).");
+            // SkyHand start - Look through walls
+            raytraceCullingFollowPing = getBoolean(ConfigCategory.NETWORK.key("raytrace-entity-culling.follow-ping"), raytraceCullingFollowPing,
+                "Whether a player is also looked from the places he can have reached by the time what he is shown",
+                "arrives: all around him, as far as he runs (or flies, at his speed) in the time of his ping and two ticks.",
+                "Without it, what is behind the corner of a wall appears after he has turned it, the later the higher his ping.");
+            raytraceCullingThirdPerson = getBoolean(ConfigCategory.NETWORK.key("raytrace-entity-culling.third-person"), raytraceCullingThirdPerson,
+                "Whether a player is also looked from where his camera is in third person (F5), four blocks behind",
+                "him and in front of him: his game does not tell the server when it is used.");
+            // SkyHand end - Look through walls
             raytraceCullingBoundingBoxLimit = getInt(ConfigCategory.NETWORK.key("raytrace-entity-culling.bounding-box-limit"), raytraceCullingBoundingBoxLimit,
                 "Entities with a bounding box larger than this on any axis are never culled.");
             raytraceCullingCullPlayers = getBoolean(ConfigCategory.NETWORK.key("raytrace-entity-culling.cull-players"), raytraceCullingCullPlayers,
                 "Whether player entities may be culled too. This is the main anti-ESP protection,",
                 "but on PvP servers with high-ping players it can give a slight disadvantage when",
                 "peeking around corners - disable it if that matters more to you.");
+            // SkyHand start - Look through walls
+            raytraceCullingCullNamed = getBoolean(ConfigCategory.NETWORK.key("raytrace-entity-culling.cull-named-mobs-and-items"), raytraceCullingCullNamed,
+                "Whether mobs and dropped items whose name is always shown (stacks, for example) may be culled too:",
+                "their name no longer shows through walls. The ender dragon and the wither never are.");
+            // SkyHand end - Look through walls
             raytraceCullingSkipMarkerArmorStands = getBoolean(ConfigCategory.NETWORK.key("raytrace-entity-culling.skip-marker-armor-stands"), raytraceCullingSkipMarkerArmorStands,
                 "Whether invisible armor stands (often used as plugin markers/holograms) are",
                 "always visible and never raytraced.");
             raytraceCullingSkippedEntityTypes = getStringList(ConfigCategory.NETWORK.key("raytrace-entity-culling.skipped-entity-types"), raytraceCullingSkippedEntityTypes,
                 "Entity types that are never culled, e.g. [\"minecraft:item_frame\", \"minecraft:villager\"].",
-                "Glowing entities, entities with always-visible custom names, display entities and",
+                "Glowing entities, players and armor stands with always-visible custom names, display entities and", // SkyHand - Look through walls
                 "fishing bobbers are always skipped regardless of this list.");
 
             for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {

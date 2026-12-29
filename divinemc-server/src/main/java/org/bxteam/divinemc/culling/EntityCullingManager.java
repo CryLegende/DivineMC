@@ -43,7 +43,7 @@ public final class EntityCullingManager {
     }
 
     public static void tickPlayer(ServerPlayer player) {
-        if (!DivineConfig.NetworkCategory.raytraceCullingEnabled || !player.isRealPlayer) {
+        if (!DivineConfig.NetworkCategory.raytraceCullingEnabled || !player.isRealPlayer || player.isRemoved()) {
             return;
         }
         final PlayerCullTracker tracker = player.cullTracker;
@@ -64,15 +64,22 @@ public final class EntityCullingManager {
         }
     }
 
-    private static synchronized void register(ServerPlayer player) {
+    /** The tracker of this player, made now if he has none yet. */
+    static PlayerCullTracker trackerOf(ServerPlayer player) {
+        final PlayerCullTracker tracker = player.cullTracker;
+        return tracker != null ? tracker : register(player);
+    }
+
+    private static synchronized PlayerCullTracker register(ServerPlayer player) {
         if (player.cullTracker != null) {
-            return;
+            return player.cullTracker;
         }
         final PlayerCullTracker tracker = new PlayerCullTracker(player);
         player.cullTracker = tracker;
         TRACKERS.add(tracker);
         final long interval = Math.max(10L, DivineConfig.NetworkCategory.raytraceCullingCheckIntervalMs);
         tracker.future = pool().scheduleWithFixedDelay(tracker, interval, interval, TimeUnit.MILLISECONDS);
+        return tracker;
     }
 
     static void unregister(ServerPlayer player, PlayerCullTracker tracker) {
@@ -91,8 +98,9 @@ public final class EntityCullingManager {
             return;
         }
         // SkyHand start - Cheaper raytrace entity culling
-        // Only a block that starts or stops hiding what is behind it changes visibility (farms change blocks all the time)
-        if (oldState == null || oldState.isSolidRender() == newState.isSolidRender()) {
+        // Only a block that stops hiding what is behind it shows something (farms change blocks all the time). What one that starts to hides
+        // is found out at the next full pass.
+        if (oldState == null || !oldState.isSolidRender() || newState.isSolidRender()) {
             return;
         }
         // SkyHand end - Cheaper raytrace entity culling
