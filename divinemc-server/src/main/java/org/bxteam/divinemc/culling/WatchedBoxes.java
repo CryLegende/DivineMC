@@ -16,6 +16,8 @@ final class WatchedBoxes implements HiddenBoxes {
     /** Blocks: what moves less is where it was. */
     private static final double SAME_PLACE = 0.2;
     private static final double MOST_AHEAD = 2.0;
+    /** Blocks: something is always seen of what is larger. */
+    private static final double LARGEST = 64.0;
 
     static final class Box {
         final double minX;
@@ -85,6 +87,10 @@ final class WatchedBoxes implements HiddenBoxes {
             return false;
         }
 
+        boolean isTooLarge() {
+            return this.maxX - this.minX > LARGEST || this.maxY - this.minY > LARGEST || this.maxZ - this.minZ > LARGEST;
+        }
+
         double distanceSqr(final double x, final double y, final double z) {
             final double awayX = Math.max(0.0, Math.max(this.x + this.minX - x, x - this.x - this.maxX));
             final double awayY = Math.max(0.0, Math.max(this.y + this.minY - y, y - this.y - this.maxY));
@@ -115,15 +121,20 @@ final class WatchedBoxes implements HiddenBoxes {
     }
 
     @Override
-    public synchronized void forget(final int id) {
-        this.dropped(this.boxes.remove(id));
+    public synchronized void move(final int id, final double minX, final double minY, final double minZ, final double maxX, final double maxY, final double maxZ) {
+        final Box before = this.boxes.get(id);
+        if (before != null) {
+            final Box box = new Box(id, before.entity, minX, minY, minZ, maxX, maxY, maxZ);
+            box.hidden = before.hidden;
+            box.seenUntil = before.seenUntil;
+            this.boxes.put(id, box);
+            this.all = null;
+        }
     }
 
     @Override
-    public synchronized void forgetAll() {
-        this.boxes.clear();
-        this.all = NONE;
-        this.changed.clear();
+    public synchronized void forget(final int id) {
+        this.dropped(this.boxes.remove(id));
     }
 
     private void dropped(final @Nullable Box box) {
@@ -131,6 +142,13 @@ final class WatchedBoxes implements HiddenBoxes {
         if (box != null && box.hidden) {
             this.changed.add(box.id);
         }
+    }
+
+    @Override
+    public synchronized void forgetAll() {
+        this.boxes.clear();
+        this.all = NONE;
+        this.changed.clear();
     }
 
     @Override

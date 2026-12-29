@@ -31,7 +31,7 @@ public interface HiddenBoxes {
     }
 
     /**
-     * Starts watching a box in the player's world, or puts it somewhere else. It is seen until it is proven hidden.
+     * Starts watching a box in the player's world, or watches it anew somewhere else. It is seen until it is proven hidden.
      *
      * @param id a number of the plugin's choosing: the entity id of what the box holds, for example
      */
@@ -45,6 +45,12 @@ public interface HiddenBoxes {
      * @param minX from the place of the entity (its feet), like the others; the box does not turn with it
      */
     void follow(int id, Entity entity, double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
+
+    /**
+     * Puts a box somewhere else, or gives it another size: from the place of the entity it moves with, for one that does. It stays hidden or
+     * seen until it is looked for there. Nothing happens if it is not watched.
+     */
+    void move(int id, double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
 
     /** Stops watching a box. Nothing happens if it was not watched. */
     void forget(int id);

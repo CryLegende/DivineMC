@@ -32,7 +32,18 @@ public final class EntityCullingManager {
     private static final Set<PlayerCullTracker> TRACKERS = ConcurrentHashMap.newKeySet();
     private static volatile ScheduledThreadPoolExecutor pool;
 
+    private static volatile long failedAt;
+
     private EntityCullingManager() { }
+
+    /** Once a minute at most: a pass runs twenty times a second for each player. */
+    static void failed(final String what, final Throwable failure) {
+        final long now = System.currentTimeMillis();
+        if (now - failedAt > 60_000L) {
+            failedAt = now;
+            LOGGER.warn(what, failure);
+        }
+    }
 
     public static boolean isCulled(ServerPlayer player, Entity entity) {
         if (!DivineConfig.NetworkCategory.raytraceCullingEnabled) {

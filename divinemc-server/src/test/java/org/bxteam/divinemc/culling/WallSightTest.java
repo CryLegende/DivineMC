@@ -21,8 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @VanillaFeature
 public class WallSightTest {
-    private static final long[] AIR = new long[64];
-
     /** Solid blocks in chunks that are all loaded, but one. */
     private static final class Scene implements WallSight.Blocks {
         final Map<Long, long[]> sections = new HashMap<>();
@@ -47,7 +45,7 @@ public class WallSightTest {
 
         @Override
         public long[] solid(final int x, final int y, final int z) {
-            return x == this.unloaded ? null : this.sections.getOrDefault(BlockPos.asLong(x, y, z), AIR);
+            return x == this.unloaded ? null : this.sections.getOrDefault(BlockPos.asLong(x, y, z), LevelChunkSection.SKYHAND$NOTHING_SOLID);
         }
 
         WallSight from(final double x, final double y, final double z) {
@@ -143,6 +141,100 @@ public class WallSightTest {
             count += Long.bitCount(part);
         }
         return count;
+    }
+
+    /** The shortcuts change nothing: every ray, walked block by block from the eye, says the same. */
+    @Test
+    public void saysWhatEveryRayWalkedBlockByBlockSays() {
+        final Random random = new Random(7);
+        int seen = 0;
+        int hidden = 0;
+        for (int scenes = 0; scenes < 150; scenes++) {
+            final Scene scene = new Scene();
+            for (int walls = 0; walls < 20; walls++) {
+                final int x = random.nextInt(60) - 30;
+                final int z = random.nextInt(60) - 30;
+                final boolean along = random.nextBoolean();
+                scene.fill(x, 58, z, along ? x + 2 + random.nextInt(14) : x, 60 + random.nextInt(12), along ? z : z + 2 + random.nextInt(14));
+            }
+            scene.unloaded = scenes % 5 == 0 ? 1 : Integer.MAX_VALUE;
+            final WallSight sight = new WallSight();
+            sight.open(scene);
+            for (int boxes = 0; boxes < 60; boxes++) {
+                final double eyeX = random.nextDouble() * 30 - 15;
+                final double eyeY = 60 + random.nextDouble() * 6;
+                final double eyeZ = random.nextDouble() * 30 - 15;
+                final double x = eyeX + random.nextDouble() * 36 - 18;
+                final double y = eyeY + random.nextDouble() * 24 - 12;
+                final double z = eyeZ + random.nextDouble() * 36 - 18;
+                final double wide = 0.6 + random.nextDouble() * 2.4;
+                final double high = 0.6 + random.nextDouble() * 2.4;
+                sight.lookFrom(eyeX, eyeY, eyeZ);
+                final boolean sees = sight.sees(x, y, z, x + wide, y + high, z + wide);
+                assertEquals(everyRay(scene, eyeX, eyeY, eyeZ, x, y, z, x + wide, y + high, z + wide), sees, "from " + eyeX + " " + eyeY + " " + eyeZ + " to " + x + " " + y + " " + z);
+                if (sees) {
+                    seen++;
+                } else {
+                    hidden++;
+                }
+            }
+        }
+        System.out.println("Seen: " + seen + ", hidden: " + hidden);
+        assertTrue(seen > 1000 && hidden > 1000);
+    }
+
+    private static boolean everyRay(final Scene scene, final double eyeX, final double eyeY, final double eyeZ, final double minX, final double minY, final double minZ, final double maxX, final double maxY, final double maxZ) {
+        final boolean insideX = eyeX >= minX && eyeX <= maxX;
+        final boolean insideY = eyeY >= minY && eyeY <= maxY;
+        final boolean insideZ = eyeZ >= minZ && eyeZ <= maxZ;
+        if (insideX && insideY && insideZ) {
+            return true;
+        }
+        final int alongX = (int) Math.max(1, Math.ceil((maxX - minX - 0.1) / 0.5));
+        final int alongY = (int) Math.max(1, Math.ceil((maxY - minY - 0.1) / 0.5));
+        final int alongZ = (int) Math.max(1, Math.ceil((maxZ - minZ - 0.1) / 0.5));
+        for (int i = 0; i <= alongX; i++) {
+            for (int j = 0; j <= alongY; j++) {
+                for (int k = 0; k <= alongZ; k++) {
+                    final boolean face = !insideX && i == (eyeX < minX ? 0 : alongX) || !insideY && j == (eyeY < minY ? 0 : alongY) || !insideZ && k == (eyeZ < minZ ? 0 : alongZ);
+                    if (face && clear(scene, eyeX, eyeY, eyeZ, minX + 0.05 + (maxX - minX - 0.1) * i / alongX, minY + 0.05 + (maxY - minY - 0.1) * j / alongY, minZ + 0.05 + (maxZ - minZ - 0.1) * k / alongZ)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean clear(final Scene scene, final double eyeX, final double eyeY, final double eyeZ, final double toX, final double toY, final double toZ) {
+        if (Mth.floor(toX) >> 4 != scene.unloaded && scene.solid.contains(BlockPos.containing(toX, toY, toZ))) {
+            return false;
+        }
+        int x = Mth.floor(eyeX);
+        int y = Mth.floor(eyeY);
+        int z = Mth.floor(eyeZ);
+        boolean out = false;
+        for (int left = Math.abs(Mth.floor(toX) - x) + Math.abs(Mth.floor(toY) - y) + Math.abs(Mth.floor(toZ) - z); left > 0; left--) {
+            if (x >> 4 == scene.unloaded) {
+                return true;
+            }
+            if (!scene.solid.contains(new BlockPos(x, y, z))) {
+                out = true;
+            } else if (out) {
+                return false;
+            }
+            final double nextX = toX == eyeX ? Double.MAX_VALUE : ((toX > eyeX ? x + 1 : x) - eyeX) / (toX - eyeX);
+            final double nextY = toY == eyeY ? Double.MAX_VALUE : ((toY > eyeY ? y + 1 : y) - eyeY) / (toY - eyeY);
+            final double nextZ = toZ == eyeZ ? Double.MAX_VALUE : ((toZ > eyeZ ? z + 1 : z) - eyeZ) / (toZ - eyeZ);
+            if (nextX < nextY && nextX < nextZ) {
+                x += toX > eyeX ? 1 : -1;
+            } else if (nextY < nextZ) {
+                y += toY > eyeY ? 1 : -1;
+            } else {
+                z += toZ > eyeZ ? 1 : -1;
+            }
+        }
+        return true;
     }
 
     /** Points a tenth of a block apart, and rays walked by hundredths: nearly nothing they see may be said hidden, and nothing they do not see may be said seen. */

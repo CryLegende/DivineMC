@@ -1566,9 +1566,10 @@ public class DivineConfig {
                 "Lower values make hidden entities appear faster when they come into view,",
                 "at the cost of more raytracing work.");
             raytraceCullingMaxTraceDistance = getInt(ConfigCategory.NETWORK.key("raytrace-entity-culling.max-trace-distance"), raytraceCullingMaxTraceDistance,
-                "The maximum distance in blocks at which entities are raytraced.",
-                "Entities beyond this distance are always visible (never culled).");
-            raytraceCullingMaxTraceDistance = Math.clamp(raytraceCullingMaxTraceDistance, 16, 160);
+                "The maximum distance in blocks at which entities are raytraced, up to 256.",
+                "Entities beyond this distance are always visible (never culled). The tracking range of entities only counts",
+                "sideways: those far below a player are sent to him too.");
+            raytraceCullingMaxTraceDistance = Math.clamp(raytraceCullingMaxTraceDistance, 16, 256);
             raytraceCullingForceVisibleRadius = getDouble(ConfigCategory.NETWORK.key("raytrace-entity-culling.force-visible-radius"), raytraceCullingForceVisibleRadius,
                 "Entities within this radius of the player are always visible, no raytracing done.");
             raytraceCullingVisibilityTimeoutMs = getLong(ConfigCategory.NETWORK.key("raytrace-entity-culling.visibility-timeout-ms"), raytraceCullingVisibilityTimeoutMs,
@@ -1595,16 +1596,19 @@ public class DivineConfig {
                 "peeking around corners - disable it if that matters more to you.");
             // SkyHand start - Look through walls
             raytraceCullingCullNamed = getBoolean(ConfigCategory.NETWORK.key("raytrace-entity-culling.cull-named-mobs-and-items"), raytraceCullingCullNamed,
-                "Whether mobs and dropped items whose name is always shown (stacks, for example) may be culled too:",
-                "their name no longer shows through walls. The ender dragon and the wither never are.");
+                "Whether what has a name that is always shown (stacks of mobs and of dropped items, armor stands...) may be",
+                "culled too: its name no longer shows through walls. Players keep theirs. The ender dragon and the wither never are.");
             // SkyHand end - Look through walls
             raytraceCullingSkipMarkerArmorStands = getBoolean(ConfigCategory.NETWORK.key("raytrace-entity-culling.skip-marker-armor-stands"), raytraceCullingSkipMarkerArmorStands,
                 "Whether invisible armor stands (often used as plugin markers/holograms) are",
                 "always visible and never raytraced.");
             raytraceCullingSkippedEntityTypes = getStringList(ConfigCategory.NETWORK.key("raytrace-entity-culling.skipped-entity-types"), raytraceCullingSkippedEntityTypes,
                 "Entity types that are never culled, e.g. [\"minecraft:item_frame\", \"minecraft:villager\"].",
-                "Glowing entities, players and armor stands with always-visible custom names, display entities and", // SkyHand - Look through walls
-                "fishing bobbers are always skipped regardless of this list.");
+                // SkyHand start - Look through walls
+                "What is made to be seen through walls is always skipped regardless of this list: glowing entities, texts",
+                "shown through blocks, players whose name is always shown. So are projectiles, fishing bobbers and lightning.",
+                "A minecart or a bee behind a wall is not heard either: its sound comes from the game of the player.");
+                // SkyHand end - Look through walls
 
             for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
                 entityType.raytraceCullingSkip = false;

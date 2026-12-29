@@ -1,14 +1,18 @@
 package org.bxteam.divinemc.culling;
 
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Whether solid blocks stand between an eye and a box.
  *
- * <p>Rays go from the eye to points of the faces of the box turned towards it, half a block apart: hardly anything a player would notice of it
- * escapes them. They walk over maps of the solid blocks of each section, a bit per block, kept by the sections themselves
+ * <p>Rays go from the eye to points of the faces of the box turned towards it, half a block apart (more for one that is far: what an opening
+ * shows of it is wider there): hardly anything a player would notice of it escapes them. They walk over maps of the solid blocks of each section, a bit per block, kept by the sections themselves
  * ({@code LevelChunkSection.skyhand$solid}) and shared by every player and every place he is looked from.
+ *
+ * <p>A block that stops a ray is most often part of a wall: the wall is kept, and what is wholly behind it from an eye is hidden without another
+ * ray. It changes nothing to the answer.
  *
  * <p>Every doubt is on the side of "seen": a chunk that is not loaded, an eye inside a block, a box around the eye. Used by one thread at a
  * time.
@@ -17,6 +21,8 @@ public final class WallSight {
     /** How far inside a face its points are taken: on the edge, they could be those of the next block. */
     private static final double INSET = 0.05;
     private static final double BETWEEN_POINTS = 0.5;
+    /** Past this many blocks, points are twice further apart, and twice again past twice as many. */
+    private static final double FAR = 32.0;
     private static final int KNOWN = 1024;
 
     /** Where the solid blocks are read. */
@@ -38,11 +44,38 @@ public final class WallSight {
     private int blockX;
     private int blockY;
     private int blockZ;
+    private boolean eyeInSolid;
+
+    /** How many walls are kept, and how far they are followed from the block that stopped a ray. */
+    private static final int WALLS = 12;
+    private static final int WALL_REACH = 8;
+
+    /** Solid blocks only, from one corner to the other. */
+    private static final class Wall {
+        double minX;
+        double minY;
+        double minZ;
+        double maxX;
+        double maxY;
+        double maxZ;
+    }
+
+    /** The last one that hid something first. */
+    private final Wall[] walls = new Wall[WALLS];
+    private int wallCount;
 
     /** To be called before each series of questions: what is known of the blocks is read again. */
     public void open(final Blocks blocks) {
+        this.open(blocks, false);
+    }
+
+    /** @param sameWalls whether none of the solid blocks known until now can have changed: the walls found are still there */
+    void open(final Blocks blocks, final boolean sameWalls) {
         this.blocks = blocks;
         this.reading++;
+        if (!sameWalls) {
+            this.wallCount = 0;
+        }
     }
 
     public void lookFrom(final double x, final double y, final double z) {
@@ -52,6 +85,7 @@ public final class WallSight {
         this.blockX = Mth.floor(x);
         this.blockY = Mth.floor(y);
         this.blockZ = Mth.floor(z);
+        this.eyeInSolid = this.isSolid(this.blockX, this.blockY, this.blockZ);
     }
 
     /** Whether a part of this box can be seen from the eye. */
@@ -62,10 +96,23 @@ public final class WallSight {
         if (insideX && insideY && insideZ) {
             return true;
         }
+        if (!this.eyeInSolid) {
+            for (int i = 0; i < this.wallCount; i++) {
+                if (this.hides(this.walls[i], minX, minY, minZ, maxX, maxY, maxZ)) {
+                    this.first(i);
+                    return false;
+                }
+            }
+        }
+        final double awayX = insideX ? 0.0 : Math.min(Math.abs(this.eyeX - minX), Math.abs(this.eyeX - maxX));
+        final double awayY = insideY ? 0.0 : Math.min(Math.abs(this.eyeY - minY), Math.abs(this.eyeY - maxY));
+        final double awayZ = insideZ ? 0.0 : Math.min(Math.abs(this.eyeZ - minZ), Math.abs(this.eyeZ - maxZ));
+        final double awaySqr = awayX * awayX + awayY * awayY + awayZ * awayZ;
+        final double between = awaySqr < FAR * FAR ? BETWEEN_POINTS : awaySqr < 4.0 * FAR * FAR ? 2.0 * BETWEEN_POINTS : 4.0 * BETWEEN_POINTS;
         if (!insideX) {
             final double x = this.eyeX < minX ? minX + INSET : maxX - INSET;
-            final int alongY = steps(minY, maxY);
-            final int alongZ = steps(minZ, maxZ);
+            final int alongY = steps(minY, maxY, between);
+            final int alongZ = steps(minZ, maxZ, between);
             for (int i = 0; i <= alongY; i++) {
                 final double y = point(minY, maxY, i, alongY);
                 for (int j = 0; j <= alongZ; j++) {
@@ -77,8 +124,8 @@ public final class WallSight {
         }
         if (!insideZ) {
             final double z = this.eyeZ < minZ ? minZ + INSET : maxZ - INSET;
-            final int alongX = steps(minX, maxX);
-            final int alongY = steps(minY, maxY);
+            final int alongX = steps(minX, maxX, between);
+            final int alongY = steps(minY, maxY, between);
             for (int i = 0; i <= alongX; i++) {
                 final double x = point(minX, maxX, i, alongX);
                 for (int j = 0; j <= alongY; j++) {
@@ -90,8 +137,8 @@ public final class WallSight {
         }
         if (!insideY) {
             final double y = this.eyeY < minY ? minY + INSET : maxY - INSET;
-            final int alongX = steps(minX, maxX);
-            final int alongZ = steps(minZ, maxZ);
+            final int alongX = steps(minX, maxX, between);
+            final int alongZ = steps(minZ, maxZ, between);
             for (int i = 0; i <= alongX; i++) {
                 final double x = point(minX, maxX, i, alongX);
                 for (int j = 0; j <= alongZ; j++) {
@@ -104,8 +151,8 @@ public final class WallSight {
         return false;
     }
 
-    private static int steps(final double min, final double max) {
-        return Math.max(1, Mth.ceil((max - min - 2 * INSET) / BETWEEN_POINTS));
+    private static int steps(final double min, final double max, final double between) {
+        return Math.max(1, Mth.ceil((max - min - 2 * INSET) / between));
     }
 
     private static double point(final double min, final double max, final int step, final int steps) {
@@ -113,8 +160,135 @@ public final class WallSight {
     }
 
     private boolean seesPoint(final double x, final double y, final double z) {
+        if (!this.eyeInSolid && (this.wallCount > 0 && this.meets(this.walls[0], x, y, z) || this.wallCount > 1 && this.meets(this.walls[1], x, y, z))) {
+            return false;
+        }
         // what is inside a solid block shows nowhere
         return !this.isSolid(Mth.floor(x), Mth.floor(y), Mth.floor(z)) && this.isClear(x, y, z);
+    }
+
+    /** Whether the way from the eye to a point goes through a wall. */
+    private boolean meets(final Wall wall, final double toX, final double toY, final double toZ) {
+        return share(this.eyeX, toX, wall.minX, wall.maxX, this.eyeY, toY, wall.minY, wall.maxY, this.eyeZ, toZ, wall.minZ, wall.maxZ) > 1.0E-7;
+    }
+
+    /** Whether a box is wholly behind a wall. What a wall hides has no hollow: the corners of the box say it for all of it. */
+    private boolean hides(final Wall wall, final double minX, final double minY, final double minZ, final double maxX, final double maxY, final double maxZ) {
+        for (int corner = 0; corner < 8; corner++) {
+            if (!this.meets(wall, (corner & 1) == 0 ? minX : maxX, (corner & 2) == 0 ? minY : maxY, (corner & 4) == 0 ? minZ : maxZ)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** How much of the way from a point to another is within bounds, on the three axes at once. Not above 0 when none is. */
+    private static double share(final double fromX, final double toX, final double minX, final double maxX, final double fromY, final double toY, final double minY, final double maxY,
+                                final double fromZ, final double toZ, final double minZ, final double maxZ) {
+        double enters = 0.0;
+        double leaves = 1.0;
+        final double x = toX - fromX;
+        if (x == 0.0) {
+            if (fromX <= minX || fromX >= maxX) {
+                return 0.0;
+            }
+        } else {
+            final double low = (minX - fromX) / x;
+            final double high = (maxX - fromX) / x;
+            enters = Math.max(enters, Math.min(low, high));
+            leaves = Math.min(leaves, Math.max(low, high));
+        }
+        final double y = toY - fromY;
+        if (y == 0.0) {
+            if (fromY <= minY || fromY >= maxY) {
+                return 0.0;
+            }
+        } else {
+            final double low = (minY - fromY) / y;
+            final double high = (maxY - fromY) / y;
+            enters = Math.max(enters, Math.min(low, high));
+            leaves = Math.min(leaves, Math.max(low, high));
+        }
+        final double z = toZ - fromZ;
+        if (z == 0.0) {
+            if (fromZ <= minZ || fromZ >= maxZ) {
+                return 0.0;
+            }
+        } else {
+            final double low = (minZ - fromZ) / z;
+            final double high = (maxZ - fromZ) / z;
+            enters = Math.max(enters, Math.min(low, high));
+            leaves = Math.min(leaves, Math.max(low, high));
+        }
+        return leaves - enters;
+    }
+
+    private void first(final int at) {
+        final Wall wall = this.walls[at];
+        for (int i = at; i > 0; i--) {
+            this.walls[i] = this.walls[i - 1];
+        }
+        this.walls[0] = wall;
+    }
+
+    /** Keeps the wall this solid block is part of, across the way of the ray it stopped. */
+    private void keepWall(final int x, final int y, final int z, final double wayX, final double wayY, final double wayZ) {
+        final boolean flat = wayY >= wayX && wayY >= wayZ;
+        final boolean alongX = flat || wayZ > wayX;
+        final boolean alongZ = flat || !alongX;
+        int minX = x;
+        int minY = y;
+        int minZ = z;
+        int maxX = x;
+        int maxY = y;
+        int maxZ = z;
+        if (!flat) {
+            while (maxY - y < WALL_REACH && this.allSolid(minX, maxY + 1, minZ, maxX, maxY + 1, maxZ)) {
+                maxY++;
+            }
+            while (y - minY < WALL_REACH && this.allSolid(minX, minY - 1, minZ, maxX, minY - 1, maxZ)) {
+                minY--;
+            }
+        }
+        if (alongX) {
+            while (maxX - x < WALL_REACH && this.allSolid(maxX + 1, minY, minZ, maxX + 1, maxY, maxZ)) {
+                maxX++;
+            }
+            while (x - minX < WALL_REACH && this.allSolid(minX - 1, minY, minZ, minX - 1, maxY, maxZ)) {
+                minX--;
+            }
+        }
+        if (alongZ) {
+            while (maxZ - z < WALL_REACH && this.allSolid(minX, minY, maxZ + 1, maxX, maxY, maxZ + 1)) {
+                maxZ++;
+            }
+            while (z - minZ < WALL_REACH && this.allSolid(minX, minY, minZ - 1, maxX, maxY, minZ - 1)) {
+                minZ--;
+            }
+        }
+        final int last = Math.min(this.wallCount, WALLS - 1);
+        final Wall wall = this.walls[last] == null ? this.walls[last] = new Wall() : this.walls[last];
+        this.wallCount = last + 1;
+        wall.minX = minX;
+        wall.minY = minY;
+        wall.minZ = minZ;
+        wall.maxX = maxX + 1;
+        wall.maxY = maxY + 1;
+        wall.maxZ = maxZ + 1;
+        this.first(last);
+    }
+
+    private boolean allSolid(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ) {
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    if (!this.isSolid(x, y, z)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private boolean isSolid(final int x, final int y, final int z) {
@@ -167,9 +341,33 @@ public final class WallSight {
             if (solid == null) {
                 return true;
             }
-            if (!isSet(solid, x, y, z)) {
+            if (solid == LevelChunkSection.SKYHAND$NOTHING_SOLID) {
+                // nothing in this section: straight to where the ray leaves it
+                final int moreX = stepX > 0 ? 15 - (x & 15) : x & 15;
+                final int moreY = stepY > 0 ? 15 - (y & 15) : y & 15;
+                final int moreZ = stepZ > 0 ? 15 - (z & 15) : z & 15;
+                final double leaves = Math.min(nextX + moreX * acrossX, Math.min(nextY + moreY * acrossY, nextZ + moreZ * acrossZ));
+                if (leaves >= 1.0) {
+                    return true;
+                }
+                final int goneX = nextX < leaves ? Math.min(moreX, (int) ((leaves - nextX) / acrossX) + 1) : 0;
+                final int goneY = nextY < leaves ? Math.min(moreY, (int) ((leaves - nextY) / acrossY) + 1) : 0;
+                final int goneZ = nextZ < leaves ? Math.min(moreZ, (int) ((leaves - nextZ) / acrossZ) + 1) : 0;
+                x += goneX * stepX;
+                y += goneY * stepY;
+                z += goneZ * stepZ;
+                nextX += goneX * acrossX;
+                nextY += goneY * acrossY;
+                nextZ += goneZ * acrossZ;
+                left -= goneX + goneY + goneZ;
+                out = true;
+                if (left <= 0) {
+                    return true;
+                }
+            } else if (!isSet(solid, x, y, z)) {
                 out = true;
             } else if (out) {
+                this.keepWall(x, y, z, Math.abs(deltaX), Math.abs(deltaY), Math.abs(deltaZ));
                 return false;
             }
             if (nextX < nextY && nextX < nextZ) {
