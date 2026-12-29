@@ -1051,6 +1051,7 @@ public class DivineConfig {
         public static boolean ignoreMovedTooQuicklyWhenLagging = true;
         public static boolean alwaysAllowWeirdMovement = true;
         public static boolean acceptMissingTickEnd = true; // SkyHand - Accept a missing client tick end
+        public static boolean ignoreClickOnOneself = true; // SkyHand - Ignore a click on oneself
 
         // Miscellaneous fixes
         public static boolean forceMinecraftCommand = false;
@@ -1088,6 +1089,11 @@ public class DivineConfig {
                 "The game kicks, without a word in the console, a player who sends two positions without telling the end of its tick in between.",
                 "1.21.2 and 1.21.3 clients translated by ViaBackwards do so when they join. The second position ends the tick instead.");
             // SkyHand end - Accept a missing client tick end
+            // SkyHand start - Ignore a click on oneself
+            ignoreClickOnOneself = getBoolean(ConfigCategory.FIXES.key("gameplay.ignore-click-on-oneself"), ignoreClickOnOneself,
+                "The game disconnects a player who clicks on himself. An ordinary client does it as soon as a plugin puts its camera on another entity:",
+                "the crosshair then starts inside the player's own character. The click is ignored instead.");
+            // SkyHand end - Ignore a click on oneself
         }
 
         private static void miscFixes() {

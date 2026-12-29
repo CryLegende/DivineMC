@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 08:14:21 +0100
+Subject: [PATCH] SkyHand: Ignore a click on oneself
+
+
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 01b68d11e9ac4260d2b4e620e3edf7da808c4f4c..82e29ab662f2aebeb85b2d41a4dcbb93298f5546 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -3023,6 +3023,7 @@ public class ServerGamePacketListenerImpl
+             Entity target = level.getEntityOrPart(packet.entityId());
+             // Spigot start
+             if (target == this.player) {
++                if (org.bxteam.divinemc.config.DivineConfig.FixesCategory.ignoreClickOnOneself) return; // SkyHand - Ignore a click on oneself
+                 this.disconnect(Component.literal("Cannot interact with self!"), org.bukkit.event.player.PlayerKickEvent.Cause.SELF_INTERACTION); // Paper - kick event cause
+                 return;
+             }
+@@ -3067,6 +3068,7 @@ public class ServerGamePacketListenerImpl
+             Entity target = level.getEntityOrPart(packet.entityId());
+             // Spigot start
+             if (target == this.player && !this.player.isSpectator()) {
++                if (org.bxteam.divinemc.config.DivineConfig.FixesCategory.ignoreClickOnOneself) return; // SkyHand - Ignore a click on oneself
+                 this.disconnect(Component.literal("Cannot interact with self!"), org.bukkit.event.player.PlayerKickEvent.Cause.SELF_INTERACTION); // Paper - kick event cause
+                 return;
+             }
