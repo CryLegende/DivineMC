@@ -1,5 +1,6 @@
 package org.bxteam.divinemc.visibility;
 
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
@@ -35,6 +36,15 @@ public interface HiddenBoxes {
      * @param id a number of the plugin's choosing: the entity id of what the box holds, for example
      */
     void watch(int id, double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
+
+    /**
+     * Starts watching a box that moves with an entity: a companion on a shoulder, what a player wears or carries. It is looked for where the
+     * entity is, without being told, and stays hidden or seen as it moves until it is looked for again.
+     *
+     * @param id   a number of the plugin's choosing
+     * @param minX from the place of the entity (its feet), like the others; the box does not turn with it
+     */
+    void follow(int id, Entity entity, double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
 
     /** Stops watching a box. Nothing happens if it was not watched. */
     void forget(int id);

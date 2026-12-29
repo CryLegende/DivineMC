@@ -16,6 +16,6 @@ public final class ServerHiddenBoxesProvider implements HiddenBoxesProvider {
             return null;
         }
         final ServerPlayer handle = craftPlayer.getHandle();
-        return handle.isRealPlayer && !handle.hasDisconnected() && !handle.isRemoved() ? EntityCullingManager.trackerOf(handle).watchedBy(plugin) : null;
+        return handle.isRealPlayer && !handle.hasDisconnected() ? EntityCullingManager.trackerOf(handle).watchedBy(plugin) : null;
     }
 }

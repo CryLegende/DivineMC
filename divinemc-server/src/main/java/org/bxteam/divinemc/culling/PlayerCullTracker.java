@@ -136,13 +136,13 @@ public final class PlayerCullTracker implements Runnable {
     @Override
     public void run() {
         try {
-            if (!DivineConfig.NetworkCategory.raytraceCullingEnabled
-                || this.player.hasDisconnected() || this.player.isRemoved()) {
+            if (!DivineConfig.NetworkCategory.raytraceCullingEnabled || this.player.hasDisconnected()) {
                 EntityCullingManager.unregister(this.player, this);
                 this.release();
                 return;
             }
-            if (this.player.isSpectator()) {
+            // dead, he comes back as the same player: plugins keep what they were given for him
+            if (this.player.isRemoved() || this.player.isSpectator()) {
                 this.release();
                 return;
             }
@@ -201,6 +201,7 @@ public final class PlayerCullTracker implements Runnable {
         final long visibilityTimeoutMs = DivineConfig.NetworkCategory.raytraceCullingVisibilityTimeoutMs;
 
         final double expansion = DivineConfig.NetworkCategory.raytraceCullingAabbExpansion;
+        final double delay = Viewpoints.delay(this.player.connection.latency());
         this.lookForEntities(level, eye, now, firstNew, traceDistance, traceDistanceSqr, forceVisibleRadiusSqr, visibilityTimeoutMs);
         for (final WatchedBoxes boxes : this.watched) {
             if (!boxes.plugin.isEnabled()) {
@@ -211,10 +212,13 @@ public final class PlayerCullTracker implements Runnable {
                 if (box.seenUntil > now) {
                     continue;
                 }
+                final boolean samePlace = box.place(now, delay);
                 final double distanceSqr = box.distanceSqr(eye.x, eye.y, eye.z);
+                final double around = expansion + box.ahead;
                 final boolean seen = distanceSqr < forceVisibleRadiusSqr || distanceSqr > traceDistanceSqr
-                    || this.viewpoints.sees(box.minX - expansion, box.minY - expansion, box.minZ - expansion, box.maxX + expansion, box.maxY + expansion, box.maxZ + expansion,
-                        box.hidden && box.looked ? firstNew : 0);
+                    || box.entity != null && (box.entity.isRemoved() || box.entity.level() != level)
+                    || this.viewpoints.sees(box.x + box.minX - around, box.y + box.minY - around, box.z + box.minZ - around, box.x + box.maxX + around, box.y + box.maxY + around, box.z + box.maxZ + around,
+                        box.hidden && samePlace ? firstNew : 0);
                 box.looked = true;
                 if (seen) {
                     box.seenUntil = now + visibilityTimeoutMs;

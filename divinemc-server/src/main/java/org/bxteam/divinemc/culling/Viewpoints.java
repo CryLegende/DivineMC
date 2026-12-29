@@ -61,6 +61,11 @@ public final class Viewpoints {
         this.sight = sight;
     }
 
+    /** How long what is decided now takes to be on the screen of a player with this ping (in milliseconds), in seconds. */
+    static double delay(final int ping) {
+        return REACTION + Math.clamp((ping + PING_STEP_MS - 1L) / PING_STEP_MS * PING_STEP_MS, 0, HIGHEST_PING_MS) / 1000.0;
+    }
+
     /** The player is somewhere else, or was not looked at for a while: where he was tells nothing. */
     public void restart() {
         Arrays.fill(this.moves, null);
@@ -81,7 +86,7 @@ public final class Viewpoints {
         double fall = 0.0;
         if (ping >= 0) {
             this.measure(at, now);
-            final double delay = REACTION + Math.min(HIGHEST_PING_MS, (ping + PING_STEP_MS - 1) / PING_STEP_MS * PING_STEP_MS) / 1000.0;
+            final double delay = delay(ping);
             step = Math.min(FURTHEST_STEP, delay * Math.max(SPRINT, this.speedAround) + SAME_PLACE);
             rise = Math.min(FURTHEST_STEP, Math.max(Math.min(HIGHEST_JUMP, delay * JUMP), delay * this.speedUp));
             fall = Math.min(FURTHEST_STEP, Math.max(0.0, -delay * this.speedUp));
