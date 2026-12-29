@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 06:15:38 +0100
+Subject: [PATCH] SkyHand: Always moist farmland
+
+
+diff --git a/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java b/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
+index 22ec426e168f47e052d0aa121b3bf0e43c2fea8d..224bae78d6e94274f3c5800e3ae75756cb3988e7 100644
+--- a/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
++++ b/src/main/java/org/purpurmc/purpur/PurpurWorldConfig.java
+@@ -757,6 +757,7 @@ public class PurpurWorldConfig {
+     public Boolean farmlandMobGriefingOverride = null;
+     public boolean farmlandGetsMoistFromBelow = false;
+     public boolean farmlandAlpha = false;
++    public boolean farmlandAlwaysMoist = false; // SkyHand - Always moist farmland
+     public boolean farmlandTramplingDisabled = false;
+     public boolean farmlandTramplingOnlyPlayers = false;
+     public boolean farmlandTramplingFeatherFalling = false;
+@@ -770,6 +771,7 @@ public class PurpurWorldConfig {
+         farmlandMobGriefingOverride = getBooleanOrDefault("blocks.farmland.mob-griefing-override", farmlandMobGriefingOverride);
+         farmlandGetsMoistFromBelow = getBoolean("blocks.farmland.gets-moist-from-below", farmlandGetsMoistFromBelow);
+         farmlandAlpha = getBoolean("blocks.farmland.use-alpha-farmland", farmlandAlpha);
++        farmlandAlwaysMoist = getBoolean("blocks.farmland.always-moist", farmlandAlwaysMoist); // SkyHand - Always moist farmland
+         farmlandTramplingDisabled = getBoolean("blocks.farmland.disable-trampling", farmlandTramplingDisabled);
+         farmlandTramplingOnlyPlayers = getBoolean("blocks.farmland.only-players-trample", farmlandTramplingOnlyPlayers);
+         farmlandTramplingFeatherFalling = getBoolean("blocks.farmland.feather-fall-distance-affects-trampling", farmlandTramplingFeatherFalling);

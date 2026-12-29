@@ -611,6 +611,7 @@ public final class ServerBlockBatch implements BlockBatch {
                     chunk.heightmaps.put(heights.type, heights.next);
                 }
             }
+            chunk.skyhand$sectionsReplaced();
             chunk.markUnsaved();
 
             if (this.level.chunkPacketBlockController != ChunkPacketBlockController.NO_OPERATION_INSTANCE) {

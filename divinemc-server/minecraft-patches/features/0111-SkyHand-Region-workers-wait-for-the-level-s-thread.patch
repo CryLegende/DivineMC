@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 06:15:36 +0100
+Subject: [PATCH] SkyHand: Region workers wait for the level's thread
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index c3890f4cdfe27a26493a6ab7089505dbe6276d3d..1918a93973c8918875a5217bfc04b16787a7e50f 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -1566,7 +1566,7 @@ public final class ChunkHolderManager {
+             }
+         }
+ 
+-        if (isTickThread) {
++        if (isTickThread && !(Thread.currentThread() instanceof TickThread.RegionTickThread)) { // SkyHand - left to the level's thread, as every task of the chunk system
+             ret |= this.processPendingFullUpdate();
+         }
+ 
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
+index 6c38cd3f36a6fd4d4abcc8dcb5af4a2d718c99d4..7a8146750f0459d4028038a577f87d2bda900803 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
+@@ -565,7 +565,7 @@ public final class ChunkTaskScheduler {
+ 
+     public void scheduleChunkLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus, final boolean addTicket,
+                                   final Priority priority, final Consumer<ChunkAccess> onComplete) {
+-        if (!TickThread.isTickThreadFor(this.world, chunkX, chunkZ)) {
++        if (!TickThread.isTickThreadFor(this.world, chunkX, chunkZ) || Thread.currentThread() instanceof TickThread.RegionTickThread) { // SkyHand - Region workers wait for the level's thread (DivineMC 0dfff2d) - which runs this
+             this.scheduleChunkTask(chunkX, chunkZ, () -> {
+                 ChunkTaskScheduler.this.scheduleChunkLoad(chunkX, chunkZ, toStatus, addTicket, priority, onComplete);
+             }, priority);
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 3d19d5bcd4d8013121d227f725165d9d39f1f929..1846fe9382b5ebe33c104f20bef3e1914d9c3618 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -124,6 +124,8 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     }
+     // SkyHand end - Fewer updates of far chunks
+ 
++    public final java.util.concurrent.atomic.AtomicInteger blockedRegionWorkers = new java.util.concurrent.atomic.AtomicInteger(); // SkyHand - Region workers wait for the level's thread (DivineMC 0dfff2d)
++
+     private ChunkAccess syncLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus) {
+         final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler chunkTaskScheduler = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler();
+         final CompletableFuture<ChunkAccess> completable = new CompletableFuture<>();
+@@ -207,7 +209,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+         // DivineMC start - Regionized Chunk Ticking
+         if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.asyncNaturalSpawn) {
+-            spawns.join();
++            org.bxteam.divinemc.async.rct.RegionWorkerWait.join(this, spawns); // SkyHand - Region workers wait for the level's thread (DivineMC 0dfff2d)
+         }
+         // DivineMC end - Regionized Chunk Ticking
+     }
+@@ -964,5 +966,16 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             return mainPolled | ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)ServerChunkCache.this.level).moonrise$getChunkTaskScheduler().executeMainThreadTask();
+             // DivineMC end - Regionized Chunk Ticking - "crash fix" start
+         }
++
++        // SkyHand start - Region workers wait for the level's thread (DivineMC 0dfff2d) - it alone runs the chunk system's tasks
++        @Override
++        public void managedBlock(final BooleanSupplier condition) {
++            if (Thread.currentThread() instanceof ca.spottedleaf.moonrise.common.util.TickThread.RegionTickThread) {
++                org.bxteam.divinemc.async.rct.RegionWorkerWait.block(ServerChunkCache.this, condition);
++                return;
++            }
++            super.managedBlock(condition);
++        }
++        // SkyHand end - Region workers wait for the level's thread (DivineMC 0dfff2d)
+     }
+ }

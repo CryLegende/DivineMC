@@ -1,0 +1,327 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 06:15:37 +0100
+Subject: [PATCH] SkyHand: Block entities kept by region
+
+
+diff --git a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+index 7e73d169f69b0b37af6b200e746d47c18a3bf262..9975752e9e860216352e6b286b80c5b7a3f6d69e 100644
+--- a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+@@ -184,6 +184,14 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
+         output.putDouble("Paper.CookSpeedMultiplier", this.cookSpeedMultiplier); // Paper - cook speed multiplier API
+     }
+ 
++    // SkyHand start - Block entities kept by region - neither lit, nor cooling down, nor able to light
++    @Override
++    public boolean skyhand$isIdle() {
++        return this.litTimeRemaining <= 0 && this.cookingTimer <= 0
++            && (this.items.get(0).isEmpty() || this.items.get(1).isEmpty() && !this.level.purpurConfig.furnaceUseLavaFromUnderneath);
++    }
++    // SkyHand end - Block entities kept by region
++
+     public static void serverTick(final ServerLevel level, final BlockPos pos, BlockState state, final AbstractFurnaceBlockEntity entity) {
+         boolean changed = false;
+         boolean isLit;
+diff --git a/net/minecraft/world/level/block/entity/BeaconBlockEntity.java b/net/minecraft/world/level/block/entity/BeaconBlockEntity.java
+index 8c8b4409500fc1c42e802aa405918ff45cec5f29..f46bc17b313293d895bf47d934c44273c5be39f5 100644
+--- a/net/minecraft/world/level/block/entity/BeaconBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BeaconBlockEntity.java
+@@ -172,6 +172,24 @@ public class BeaconBlockEntity extends BlockEntity implements MenuProvider, Name
+         super(BlockEntityTypes.BEACON, worldPosition, blockState);
+     }
+ 
++    // SkyHand start - Block entities kept by region
++    private long skyhand$searchStart;
++    private int skyhand$searchTicks; // of the last whole search of the blocks above, 0 before the first one
++
++    /**
++     * What is above only counts every 80 ticks, when the effects are given: it is searched twice before that, the second time
++     * ending on that very tick (the sound and the advancement of a new beacon ask for it), and not in between.
++     */
++    @Override
++    public boolean skyhand$isIdle() {
++        if (this.skyhand$searchTicks == 0 || this.lastCheckY >= this.worldPosition.getY()) {
++            return false;
++        }
++        final long time = this.level.getGameTime() % 80L;
++        return time != 0L && time <= 80L - 2L * this.skyhand$searchTicks && !this.level.purpurConfig.beaconAllowEffectsWithTintedGlass;
++    }
++    // SkyHand end - Block entities kept by region
++
+     public static void tick(final Level level, final BlockPos pos, final BlockState selfState, final BeaconBlockEntity entity) {
+         int x = pos.getX();
+         int y = pos.getY();
+@@ -182,6 +200,7 @@ public class BeaconBlockEntity extends BlockEntity implements MenuProvider, Name
+             checkPos = pos;
+             entity.checkingBeamSections = new ArrayList<>();
+             entity.lastCheckY = checkPos.getY() - 1;
++            entity.skyhand$searchStart = level.getGameTime(); // SkyHand - Block entities kept by region
+         } else {
+             checkPos = new BlockPos(x, entity.lastCheckY + 1, z);
+         }
+@@ -247,6 +266,7 @@ public class BeaconBlockEntity extends BlockEntity implements MenuProvider, Name
+ 
+         if (entity.lastCheckY >= lastSetBlock) {
+             entity.lastCheckY = level.getMinY() - 1;
++            entity.skyhand$searchTicks = (int) Math.min(80L, level.getGameTime() - entity.skyhand$searchStart + 1L); // SkyHand - Block entities kept by region
+             boolean wasActive = previousLevels > 0;
+             entity.beamSections = entity.checkingBeamSections;
+             if (!level.isClientSide()) {
+diff --git a/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java b/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
+index ab42a747f6e5c2c21cf24b063fb89edbad82cab4..3f4007d3215e1b11c90e8f9a0f488f8cff45f9b9 100644
+--- a/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
+@@ -350,6 +350,13 @@ public class BeehiveBlockEntity extends BlockEntity {
+         }
+     }
+ 
++    // SkyHand start - Block entities kept by region - no bee inside
++    @Override
++    public boolean skyhand$isIdle() {
++        return this.stored.isEmpty();
++    }
++    // SkyHand end - Block entities kept by region
++
+     public static void serverTick(final Level level, final BlockPos blockPos, final BlockState state, final BeehiveBlockEntity entity) {
+         tickOccupants(level, blockPos, state, entity.stored, entity.savedFlowerPos);
+         if (!entity.stored.isEmpty() && level.getRandom().nextDouble() < 0.005) {
+diff --git a/net/minecraft/world/level/block/entity/BlockEntity.java b/net/minecraft/world/level/block/entity/BlockEntity.java
+index 7fe0b50926de6b8f169878512bf37d0fce3d4dcb..2f3fe81ea1ff1b762b858531b403584d2dfb400c 100644
+--- a/net/minecraft/world/level/block/entity/BlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BlockEntity.java
+@@ -69,6 +69,12 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+     private static final Codec<BlockEntityType<?>> TYPE_CODEC = BuiltInRegistries.BLOCK_ENTITY_TYPE.byNameCodec();
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private final BlockEntityType<?> type;
++    // SkyHand start - Block entities kept by region
++    /** True only when a tick of this block entity, in the state it is in, would read and change nothing. */
++    public boolean skyhand$isIdle() {
++        return false;
++    }
++    // SkyHand end - Block entities kept by region
+     protected @Nullable Level level;
+     protected final BlockPos worldPosition;
+     protected boolean remove;
+diff --git a/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java b/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java
+index 05f066c0d9f0277c5931cd731e7e40a9476c172b..ae8a53f1ca333d5a8ae8899985dd2ba83122716b 100644
+--- a/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java
+@@ -259,7 +259,42 @@ public class BrewingStandBlockEntity extends BaseContainerBlockEntity implements
+         return result;
+     }
+ 
++    // SkyHand start - Block entities kept by region - not brewing, nothing to brew, no fuel to take, bottles already shown
++    @Override
++    public boolean skyhand$isIdle() {
++        final boolean[] shown = this.lastPotionCount;
++        return this.brewTime <= 0 && this.items.get(3).isEmpty() && (this.fuel > 0 || this.items.get(4).isEmpty()) && shown != null
++            && shown[0] != this.items.get(0).isEmpty() && shown[1] != this.items.get(1).isEmpty() && shown[2] != this.items.get(2).isEmpty();
++    }
++    // SkyHand end - Block entities kept by region
++
++    // SkyHand start - Less waste per tick - a stand that waits searched every brewing recipe again, for each bottle, at every tick
++    private static final int SKYHAND$RECHECK_TICKS = 10; // for a plugin that would change an item without replacing it
++    private final ItemStack[] skyhand$checked = new ItemStack[4];
++    private final Item[] skyhand$checkedItems = new Item[4];
++    private boolean skyhand$brewable;
++    private int skyhand$recheck;
++
+     private static boolean isBrewable(final ServerLevel serverLevel, final BrewingStandBlockEntity entity) {
++        boolean known = --entity.skyhand$recheck > 0;
++        for (int slot = 0; slot < 4; slot++) {
++            final ItemStack stack = entity.items.get(slot);
++            final Item item = stack.getItem(); // air once the stack is used up
++            if (entity.skyhand$checked[slot] != stack || entity.skyhand$checkedItems[slot] != item) {
++                entity.skyhand$checked[slot] = stack;
++                entity.skyhand$checkedItems[slot] = item;
++                known = false;
++            }
++        }
++        if (!known) {
++            entity.skyhand$recheck = SKYHAND$RECHECK_TICKS;
++            entity.skyhand$brewable = skyhand$isBrewable(serverLevel, entity);
++        }
++        return entity.skyhand$brewable;
++    }
++
++    private static boolean skyhand$isBrewable(final ServerLevel serverLevel, final BrewingStandBlockEntity entity) {
++    // SkyHand end - Less waste per tick
+         NonNullList<ItemStack> items = entity.getItems();
+         ItemStack ingredient = items.get(3);
+         if (ingredient.isEmpty()) {
+diff --git a/net/minecraft/world/level/block/entity/CampfireBlockEntity.java b/net/minecraft/world/level/block/entity/CampfireBlockEntity.java
+index 025ba5554a44452947192a18e23ee9a9a2422432..65321e8573ea8b1ac19a3536294c61ef7137ca3b 100644
+--- a/net/minecraft/world/level/block/entity/CampfireBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/CampfireBlockEntity.java
+@@ -117,6 +117,22 @@ public class CampfireBlockEntity extends BlockEntity implements Clearable, net.c
+         // DivineMC end - lithium: sleeping_block_entity
+     }
+ 
++    // SkyHand start - Block entities kept by region - nothing on it and nothing cooling down
++    @Override
++    public boolean skyhand$isIdle() {
++        final int[] progress = this.cookingProgress;
++        if ((progress[0] | progress[1] | progress[2] | progress[3]) != 0) {
++            return false;
++        }
++        for (int slot = 0; slot < 4; slot++) {
++            if (!this.items.get(slot).isEmpty()) {
++                return false;
++            }
++        }
++        return true;
++    }
++    // SkyHand end - Block entities kept by region
++
+     public static void cooldownTick(final Level level, final BlockPos pos, final BlockState state, final CampfireBlockEntity entity) {
+         boolean changed = false;
+ 
+diff --git a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+index 7903289b01c652226b58d1f22f25cfabcbb10274..66d38230b7c638e3aa8e1943cb2af572eb9e8955 100644
+--- a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+@@ -34,6 +34,13 @@ public class SculkSensorBlockEntity extends BlockEntity implements GameEventList
+         this(BlockEntityTypes.SCULK_SENSOR, worldPosition, blockState);
+     }
+ 
++    // SkyHand start - Block entities kept by region - no vibration on its way and none heard
++    @Override
++    public boolean skyhand$isIdle() {
++        return this.vibrationData.getCurrentVibration() == null && !this.vibrationData.getSelectionStrategy().skyhand$hasCandidate();
++    }
++    // SkyHand end - Block entities kept by region
++
+     public VibrationSystem.User createVibrationUser() {
+         return new SculkSensorBlockEntity.VibrationUser(this.getBlockPos());
+     }
+diff --git a/net/minecraft/world/level/block/entity/TickingBlockEntity.java b/net/minecraft/world/level/block/entity/TickingBlockEntity.java
+index bad5140d83890df895716f455a463b68e21d95ef..83297c47adc95769c65136207d6e276538f61860 100644
+--- a/net/minecraft/world/level/block/entity/TickingBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/TickingBlockEntity.java
+@@ -11,11 +11,28 @@ public interface TickingBlockEntity {
+ 
+     String getType();
+ 
+-    // SkyHand start - Cheaper block entity sorting per region
++    // SkyHand start - Block entities kept by region
++    /** Key of the chunk this ticker is in, Long.MIN_VALUE without position. */
++    default long skyhand$chunkKey() {
++        final BlockPos pos = this.getPos();
++        return pos == null ? Long.MIN_VALUE : ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(pos.getX() >> 4, pos.getZ() >> 4);
++    }
++
+     /** Key of the 8x8 chunk tile this ticker belongs to (regionized chunk ticking), Long.MIN_VALUE without position. */
+     default long skyhand$tileKey() {
+-        final BlockPos pos = this.getPos();
+-        return pos == null ? Long.MIN_VALUE : ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(pos.getX() >> 7, pos.getZ() >> 7);
++        final long chunk = this.skyhand$chunkKey();
++        return chunk == Long.MIN_VALUE ? chunk : ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(
++            ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(chunk) >> 3, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(chunk) >> 3);
++    }
++
++    /** The chunk whose state decides whether this ticker ticks, null when it looks at none (what plugins add on their own). */
++    default net.minecraft.world.level.chunk.@org.jspecify.annotations.Nullable LevelChunk skyhand$chunk() {
++        return null;
++    }
++
++    /** {@link #tick()}, for a caller that knows every block entity of this chunk ticks: loaded, ticking, inside the world border. */
++    default void skyhand$tickInTickingChunk() {
++        this.tick();
+     }
+-    // SkyHand end - Cheaper block entity sorting per region
++    // SkyHand end - Block entities kept by region
+ }
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 82b8ec0e4d83121dc9f0a137ef8c13d36b2ac590..daa6325a42a1f74fc6bfab7b67d1d383a2664ccc 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -965,11 +965,34 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         }
+         // DivineMC end - Lag compensation
+ 
++        // SkyHand start - Block entities kept by region
++        private int skyhand$idleTicks;
++
+         @Override
+         public void tick() {
++            this.skyhand$tick(false);
++        }
++
++        @Override
++        public LevelChunk skyhand$chunk() {
++            return LevelChunk.this;
++        }
++
++        @Override
++        public void skyhand$tickInTickingChunk() {
++            // one that has nothing to do is only looked at, and ticks in full now and then: a block entity left without its block goes there
++            if (this.blockEntity.skyhand$isIdle() && (++this.skyhand$idleTicks & 63) != 0
++                && !org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.sleepingBlockEntity) {
++                return;
++            }
++            this.skyhand$tick(true);
++        }
++
++        private void skyhand$tick(final boolean chunkTicks) {
++        // SkyHand end - Block entities kept by region
+             if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
+                 BlockPos pos = this.blockEntity.getBlockPos();
+-                if (LevelChunk.this.isTicking(pos)) {
++                if (chunkTicks || LevelChunk.this.isTicking(pos)) { // SkyHand - Block entities kept by region
+                     try {
+                         ProfilerFiller profiler = Profiler.get();
+                         profiler.push(this::getType);
+@@ -1048,19 +1071,29 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+ 
+     public static class RebindableTickingBlockEntityWrapper implements TickingBlockEntity {
+         public TickingBlockEntity ticker;
+-        private final long skyhand$tileKey; // SkyHand - Cheaper block entity sorting per region - a ticker is only ever replaced by one at the same position
++        private final long skyhand$chunkKey; // SkyHand - Block entities kept by region - a ticker is only ever replaced by one at the same position
+ 
+         private RebindableTickingBlockEntityWrapper(final TickingBlockEntity ticker) {
+             this.ticker = ticker;
+-            this.skyhand$tileKey = ticker.skyhand$tileKey(); // SkyHand - Cheaper block entity sorting per region
++            this.skyhand$chunkKey = ticker.skyhand$chunkKey(); // SkyHand - Block entities kept by region
++        }
++
++        // SkyHand start - Block entities kept by region
++        @Override
++        public long skyhand$chunkKey() {
++            return this.skyhand$chunkKey;
++        }
++
++        @Override
++        public LevelChunk skyhand$chunk() {
++            return this.ticker.skyhand$chunk();
+         }
+ 
+-        // SkyHand start - Cheaper block entity sorting per region
+         @Override
+-        public long skyhand$tileKey() {
+-            return this.skyhand$tileKey;
++        public void skyhand$tickInTickingChunk() {
++            this.ticker.skyhand$tickInTickingChunk();
+         }
+-        // SkyHand end - Cheaper block entity sorting per region
++        // SkyHand end - Block entities kept by region
+ 
+         public void rebind(final TickingBlockEntity ticker) {
+             this.ticker = ticker;
+diff --git a/net/minecraft/world/level/gameevent/vibrations/VibrationSelector.java b/net/minecraft/world/level/gameevent/vibrations/VibrationSelector.java
+index 532d5e26c45836b665679f2cf2a8c629f19d6b85..fca339eaf2c17b76865ff391c88e6816251408f4 100644
+--- a/net/minecraft/world/level/gameevent/vibrations/VibrationSelector.java
++++ b/net/minecraft/world/level/gameevent/vibrations/VibrationSelector.java
+@@ -53,6 +53,12 @@ public class VibrationSelector {
+         }
+     }
+ 
++    // SkyHand start - Block entities kept by region
++    public boolean skyhand$hasCandidate() {
++        return this.currentVibrationData.isPresent();
++    }
++    // SkyHand end - Block entities kept by region
++
+     public void startOver() {
+         this.currentVibrationData = Optional.empty();
+     }

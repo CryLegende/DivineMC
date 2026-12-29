@@ -1,0 +1,18 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 06:15:38 +0100
+Subject: [PATCH] SkyHand: Keep the plugin tags of old items
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaItem.java b/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaItem.java
+index a42237be61856eabea1e054d576e11d1b45e745c..bc863d4862ef88e62d551c973a650a8c2d6efd29 100644
+--- a/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaItem.java
++++ b/src/main/java/org/bukkit/craftbukkit/inventory/CraftMetaItem.java
+@@ -756,6 +756,7 @@ public class CraftMetaItem implements ItemMeta, Damageable, Repairable, BlockDat
+             try {
+                 CompoundTag internalTag = NbtIo.readCompressed(buf, NbtAccounter.unlimitedHeap());
+                 this.deserializeInternal(internalTag, map);
++                if (!map.containsKey("custom")) this.customTag = org.bxteam.divinemc.util.OldItemTags.ofPlugins(internalTag); // SkyHand - Keep the plugin tags of old items
+             } catch (IOException | ReportedNbtException | NbtException ex) {
+                 LOGGER.error("Failed to read internal tag from object", ex);
+             }

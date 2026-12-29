@@ -68,7 +68,6 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     private static final int TICK_BLOCKS = 0;
     private static final int TICK_ENTITIES = 1;
     private static final int TICK_BLOCK_ENTITIES = 2;
-    private static final int TICKER_CLEANUP_TICKS = 20;
     // SkyHand end - full regionized ticking
     private static final ConcurrentHashMap<String, Boolean> REPORTED_VIOLATIONS = new ConcurrentHashMap<>();
 
@@ -85,7 +84,9 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     private final ObjectArrayList<Tile> phaseUnits = new ObjectArrayList<>();
     private final ObjectArrayList<Entity> mainThreadEntities = new ObjectArrayList<>();
     // SkyHand start - full regionized ticking
-    private final ObjectArrayList<TickingBlockEntity> mainThreadBlockEntities = new ObjectArrayList<>();
+    private final TileTickers tileTickers = new TileTickers();
+    private final ObjectArrayList<TileTickers.Group> mainThreadBlockEntities = new ObjectArrayList<>();
+    private static final ObjectArrayList<TickingBlockEntity> NO_BLOCK_ENTITIES = new ObjectArrayList<>(0);
     private final ObjectArrayList<Tile> activeTiles = new ObjectArrayList<>();
     private int tilesVersion = -1;
     private boolean blockEntitiesThisTick;
@@ -233,9 +234,7 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
                 }
             }), REGION_EXECUTOR);
         }
-        for (final CompletableFuture<?> future : futures) {
-            future.join();
-        }
+        RegionWorkerWait.join(this, CompletableFuture.allOf(futures)); // SkyHand - Region workers wait for the level's thread
     }
 
     /** A block whose scheduled tick or block event failed on a region thread: said in the log, then the region goes on. */
@@ -273,8 +272,10 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
 
         if (!this.isWorthParallel()) {
             this.serialTicksLeft = SERIAL_HOLD_TICKS;
+            this.tileTickers.clear(); // SkyHand - full regionized ticking - the level ticks its own list until then
             for (final Tile tile : this.tiles.values()) {
                 tile.lastCost = 0;
+                tile.blockEntities = NO_BLOCK_ENTITIES; // SkyHand - full regionized ticking
             }
             this.logUnits("Ticking serially for " + SERIAL_HOLD_TICKS + " ticks\n");
             super.iterateTickingChunksFaster(spawns);
@@ -291,7 +292,7 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
             this.tickTileBlocks(tile, randomTickSpeed);
         }
 
-        spawns.join();
+        RegionWorkerWait.join(this, spawns); // SkyHand - Region workers wait for the level's thread
 
         this.pendingEntityTick = true;
         this.blockPhaseNanos = System.nanoTime() - start;
@@ -308,93 +309,89 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
     }
 
     /**
-     * One pass over the level's tickers on the level thread: hands each ticker to the tile that holds its chunk, keeping
-     * the level's order inside every tile. Removed ones are skipped where they would tick
-     * ({@code divinemc$shouldTickBlockEntity}) and leave the level's list (as in Level#tickBlockEntities) once every
-     * {@value #TICKER_CLEANUP_TICKS} ticks: looking at each block entity to find them is most of the cost of this pass.
+     * Hands each tile its block entities, kept from one tick to the next ({@link TileTickers}). A tile without entity ticking
+     * chunk can still hold some that tick, in the ring of block ticking chunks around the others: those tick on the level thread.
      */
     private void assignBlockEntities() {
         this.level.divinemc$mergePendingBlockEntityTickers();
-        final ObjectArrayList<TickingBlockEntity> tickers = this.level.blockEntityTickers;
-        if (this.tickCount % TICKER_CLEANUP_TICKS != 0) {
-            final Object[] raw = tickers.elements();
-            long lastKey = Long.MIN_VALUE;
-            Tile lastTile = null;
-            for (int i = 0, size = tickers.size(); i < size; i++) {
-                final TickingBlockEntity ticker = (TickingBlockEntity) raw[i];
-                final long key = ticker.skyhand$tileKey();
-                if (key != lastKey) {
-                    lastKey = key;
-                    lastTile = key == Long.MIN_VALUE ? null : this.tiles.get(key);
-                    if (lastTile != null && lastTile.lastAssigned != this.tickCount) {
-                        lastTile = null;
+        this.tileTickers.update((org.bxteam.divinemc.block.TickerList) this.level.blockEntityTickers, this.tickCount);
+        for (final Tile tile : this.activeTiles) {
+            tile.blockEntities = this.tileTickers.of(tile.key, NO_BLOCK_ENTITIES);
+        }
+        final Long2IntOpenHashMap tickingTiles = this.level.divinemc$tickingTiles;
+        synchronized (tickingTiles) {
+            for (final TileTickers.Group group : this.tileTickers.groups()) {
+                if (tickingTiles.containsKey(group.key)) {
+                    final Tile tile = this.tiles.get(group.key);
+                    if (tile == null || tile.lastAssigned != this.tickCount) {
+                        this.mainThreadBlockEntities.add(group);
                     }
                 }
-                (lastTile == null ? this.mainThreadBlockEntities : lastTile.blockEntities).add(ticker);
             }
-            return;
         }
-        final int size = tickers.size();
-        int write = 0;
-        long lastKey = Long.MIN_VALUE;
-        Tile lastTile = null;
-        for (int i = 0; i < size; i++) {
-            final TickingBlockEntity ticker = tickers.get(i);
-            if (ticker.isRemoved()) {
-                continue;
-            }
-            if (write != i) {
-                tickers.set(write, ticker);
-            }
-            write++;
-            final net.minecraft.core.BlockPos pos = ticker.getPos();
-            if (pos == null) {
-                this.mainThreadBlockEntities.add(ticker);
-                continue;
-            }
-            final long key = CoordinateUtils.getChunkKey((pos.getX() >> 4) >> TILE_SHIFT, (pos.getZ() >> 4) >> TILE_SHIFT);
-            final Tile tile;
-            if (key == lastKey) {
-                tile = lastTile;
-            } else {
-                tile = this.tiles.get(key);
-                lastKey = key;
-                lastTile = tile;
-            }
-            if (tile == null || tile.lastAssigned != this.tickCount) {
-                this.mainThreadBlockEntities.add(ticker);
-                continue;
-            }
-            tile.blockEntities.add(ticker);
-        }
-        tickers.removeElements(write, size);
     }
 
+    /** Ticks these block entities in order, and takes the removed ones out of the list. */
     private void tickBlockEntityList(final ObjectArrayList<TickingBlockEntity> tickers) {
-        if (tickers.isEmpty() || !this.level.tickRateManager().runsNormally()) {
+        final int size = tickers.size();
+        if (size == 0 || !this.level.tickRateManager().runsNormally()) {
             return;
         }
-        // no chunk starts or stops ticking while block entities tick, and consecutive ones often share a chunk
-        long lastChunk = Long.MIN_VALUE;
-        boolean lastTicks = false;
-        for (int i = 0, size = tickers.size(); i < size; i++) {
-            final TickingBlockEntity ticker = tickers.get(i);
-            if (ticker.isRemoved()) {
-                continue;
+        // no chunk starts or stops ticking while block entities tick: each chunk of the tile is looked at once
+        final Object[] raw = tickers.elements();
+        final byte[] chunks = new byte[64];
+        int write = 0;
+        int read = 0;
+        try {
+            for (; read < size; read++) {
+                final TickingBlockEntity ticker = (TickingBlockEntity) raw[read];
+                if (ticker.isRemoved()) {
+                    continue;
+                }
+                if (write != read) {
+                    raw[write] = ticker;
+                }
+                write++;
+                final long chunk = ticker.skyhand$chunkKey();
+                final int inTile = CoordinateUtils.getChunkX(chunk) & 7 | (CoordinateUtils.getChunkZ(chunk) & 7) << 3;
+                byte state = chunks[inTile];
+                if (state == 0) {
+                    state = this.level.shouldTickBlocksAt(chunk) ? SOME_TICK : NONE_TICKS;
+                    chunks[inTile] = state;
+                }
+                if (state == SOME_TICK) {
+                    final LevelChunk in = ticker.skyhand$chunk();
+                    if (in != null) { // looked at only for those it matters to
+                        state = this.allBlockEntitiesTickIn(in, chunk) ? ALL_TICK : EACH_DECIDES;
+                        chunks[inTile] = state;
+                    }
+                }
+                if (state == ALL_TICK) {
+                    ticker.skyhand$tickInTickingChunk();
+                } else if (state != NONE_TICKS) {
+                    ticker.tick();
+                }
             }
-            final net.minecraft.core.BlockPos pos = ticker.getPos();
-            if (pos == null) {
-                continue;
+        } finally {
+            if (read < size) {
+                read++; // this one threw: it stays, and so do the ones after it
             }
-            final long chunk = CoordinateUtils.getChunkKey(pos.getX() >> 4, pos.getZ() >> 4);
-            if (chunk != lastChunk) {
-                lastChunk = chunk;
-                lastTicks = this.level.shouldTickBlocksAt(pos);
-            }
-            if (lastTicks) {
-                ticker.tick();
+            if (write != read) {
+                tickers.removeElements(write, read);
             }
         }
+    }
+
+    /** What LevelChunk#isTicking asks for each block entity, for a whole chunk. */
+    private static final byte NONE_TICKS = 1, SOME_TICK = 2, EACH_DECIDES = 3, ALL_TICK = 4;
+
+    private boolean allBlockEntitiesTickIn(final LevelChunk chunk, final long key) {
+        final int chunkX = CoordinateUtils.getChunkX(key);
+        final int chunkZ = CoordinateUtils.getChunkZ(key);
+        final net.minecraft.world.level.border.WorldBorder border = this.level.getWorldBorder();
+        return chunk.getFullStatus().isOrAfter(net.minecraft.server.level.FullChunkStatus.BLOCK_TICKING)
+            && this.level.areEntitiesLoaded(key)
+            && border.isWithinBounds((double) (chunkX << 4), (double) (chunkZ << 4)) && border.isWithinBounds((double) (chunkX << 4 | 15), (double) (chunkZ << 4 | 15));
     }
     // SkyHand end - full regionized ticking
 
@@ -430,8 +427,10 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
             for (final Tile tile : this.mainThreadTiles) {
                 this.tickTileBlockEntities(tile);
             }
-            // block entities outside every tile (sleeping ones, chunks of tiles not ticking this tick)
-            this.tickBlockEntityList(this.mainThreadBlockEntities);
+            // block entities outside every tile (chunks of tiles not ticking this tick)
+            for (final TileTickers.Group group : this.mainThreadBlockEntities) {
+                this.tickBlockEntityList(group.tickers);
+            }
             this.mainThreadBlockEntities.clear();
         }
         // SkyHand end - full regionized ticking
@@ -602,7 +601,7 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
                 tile.lastAssigned = this.tickCount;
                 tile.entities.clear();
                 tile.players.clear();
-                tile.blockEntities.clear();
+                tile.blockEntities = NO_BLOCK_ENTITIES;
                 this.tilesByColor[tile.color].add(tile);
             }
             this.evictTiles();
@@ -630,7 +629,7 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
                 tile.chunks.clear();
                 tile.entities.clear();
                 tile.players.clear();
-                tile.blockEntities.clear(); // SkyHand - full regionized ticking
+                tile.blockEntities = NO_BLOCK_ENTITIES; // SkyHand - full regionized ticking
                 this.tilesByColor[tile.color].add(tile);
                 this.activeTiles.add(tile); // SkyHand - full regionized ticking
             }
@@ -836,9 +835,7 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
                 }
             }), REGION_EXECUTOR);
         }
-        for (final CompletableFuture<?> future : futures) {
-            future.join();
-        }
+        RegionWorkerWait.join(this, CompletableFuture.allOf(futures)); // SkyHand - Region workers wait for the level's thread
     }
 
     private void tickTileBlocks(final Tile unit, final int randomTickSpeed) {
@@ -1076,7 +1073,7 @@ public final class RegionizedChunkTicking extends ServerChunkCache {
         private final ObjectArrayList<LevelChunk> chunks = new ObjectArrayList<>();
         private final ObjectArrayList<Entity> entities = new ObjectArrayList<>();
         private final ObjectArrayList<ServerPlayer> players = new ObjectArrayList<>();
-        private final ObjectArrayList<TickingBlockEntity> blockEntities = new ObjectArrayList<>(); // SkyHand - full regionized ticking
+        private ObjectArrayList<TickingBlockEntity> blockEntities = NO_BLOCK_ENTITIES; // SkyHand - full regionized ticking - the tile's list in TileTickers, for this tick
         private final ObjectArrayList<Tile> members;
         private int lastAssigned = -1;
         private long blockNanos;

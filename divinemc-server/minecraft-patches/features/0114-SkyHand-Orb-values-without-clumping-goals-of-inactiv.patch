@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 06:15:37 +0100
+Subject: [PATCH] SkyHand: Orb values without clumping, goals of inactive mobs
+
+
+diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
+index 4ed9ac262d911d828da310f1bd6109b3de035db0..f0a69bc817c2a7c0c771fb1bc365a46e5d9183a9 100644
+--- a/net/minecraft/world/entity/ExperienceOrb.java
++++ b/net/minecraft/world/entity/ExperienceOrb.java
+@@ -407,6 +407,7 @@ public class ExperienceOrb extends Entity {
+         this.count = input.read("Count", ExtraCodecs.POSITIVE_INT).orElse(1);
+         this.loadPaperNBT(input); // Paper
+         // DivineMC start - Clump experience orbs
++        if (org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.clumpOrbs) { // SkyHand - the map turns Value into Value * Count, which a vanilla pickup multiplies by Count again (DivineMC e94c117)
+         java.util.Map<Integer, Integer> map = new java.util.HashMap<>();
+         input.read("clumpedMap", net.minecraft.nbt.CompoundTag.CODEC).ifPresentOrElse(clumpedMap -> {
+             for (String s : clumpedMap.keySet()) {
+@@ -417,6 +418,7 @@ public class ExperienceOrb extends Entity {
+         }, () -> map.put(getValue(), count));
+ 
+         clumps$setClumpedMap(map);
++        } // SkyHand
+         // DivineMC end - Clump experience orbs
+     }
+ 
+diff --git a/net/minecraft/world/entity/ai/goal/GoalSelector.java b/net/minecraft/world/entity/ai/goal/GoalSelector.java
+index 5ea8135b5a0d17b77f931038b219a3c1a2c1c4d0..555563ccbd473b0fab67c90c0d14a26ac1b2c6b5 100644
+--- a/net/minecraft/world/entity/ai/goal/GoalSelector.java
++++ b/net/minecraft/world/entity/ai/goal/GoalSelector.java
+@@ -44,7 +44,7 @@ public class GoalSelector {
+     // Paper start - EAR 2
+     // DivineMC start - Dynamic Activation of Brain
+     public boolean inactiveTick(int tickRate, boolean inactive) {
+-        if (inactive && !org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.dabEnabled) tickRate = 4;
++        if (inactive) tickRate = 3; // SkyHand - Paper's rate for inactive mobs, whatever their priority (DivineMC 69468fa)
+         tickRate = Math.min(tickRate, 3);
+         this.curRate++;
+         return this.curRate % tickRate == 0;

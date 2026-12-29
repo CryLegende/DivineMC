@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 06:15:37 +0100
+Subject: [PATCH] SkyHand: Console line typed before the worlds are loaded
+
+
+diff --git a/src/main/java/io/papermc/paper/console/BrigadierConsoleParser.java b/src/main/java/io/papermc/paper/console/BrigadierConsoleParser.java
+index ba8c74b6cee58907f6fec31d27d7f57e4310b4d5..538c83974e746d91121e0a05d50935383895962a 100644
+--- a/src/main/java/io/papermc/paper/console/BrigadierConsoleParser.java
++++ b/src/main/java/io/papermc/paper/console/BrigadierConsoleParser.java
+@@ -24,6 +24,11 @@ public class BrigadierConsoleParser implements Parser {
+ 
+     @Override
+     public ParsedLine parse(final String line, final int cursor, final ParseContext context) throws SyntaxError {
++        // SkyHand start - Console line typed before the worlds are loaded - no command source yet, and an exception here ends the console for good
++        if (this.server.overworld() == null) {
++            return new BrigadierParsedLine(line, cursor, 0, List.of(line), line, cursor);
++        }
++        // SkyHand end - Console line typed before the worlds are loaded
+         final ParseBox.Result results = this.server.getCommands().parseBox().parse(new StringReader(line), net.minecraft.commands.ParseContext.of(this.server.createCommandSourceStack()));
+         final ImmutableStringReader reader = results.parseResults.getReader();
+         final List<String> words = new ArrayList<>();

@@ -57,6 +57,7 @@ public final class PluginEventGuard {
     /** LevelTicks subclasses seen, with the decision last logged for each (see levelTicksMayRunPerRegion). */
     private static final Map<Class<?>, Boolean> LEVEL_TICKS_DECISIONS = new ConcurrentHashMap<>();
     private static final AtomicLong NEXT_REPORT = new AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicInteger NEXT_ORDER = new java.util.concurrent.atomic.AtomicInteger(); // SkyHand - a region worker waiting for a chunk lets go of the guard locks
     private static final long WARN_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
     /** Guard locks this thread holds right now (handlers of guarded plugins on the stack). */
     private static final ThreadLocal<int[]> HELD = ThreadLocal.withInitial(() -> new int[1]);
@@ -69,6 +70,7 @@ public final class PluginEventGuard {
         private final boolean parallel;
         private final String reason;
         private final ReentrantLock lock = new ReentrantLock();
+        private final int order = NEXT_ORDER.getAndIncrement(); // SkyHand - a region worker waiting for a chunk lets go of the guard locks
         /** When a wait for this lock last ended in vain (see call). */
         private volatile long lastTimeout = System.nanoTime() - TimeUnit.HOURS.toNanos(1);
         private final LongAdder calls = new LongAdder();
@@ -263,7 +265,7 @@ public final class PluginEventGuard {
                 if (!locked) {
                     entry.lastTimeout = System.nanoTime();
                     entry.timeouts.increment();
-                    warnTimeout(entry, event);
+                    warnTimeout(entry, event.getEventName());
                 }
             }
         }
@@ -279,7 +281,9 @@ public final class PluginEventGuard {
             }
             if (locked) {
                 held[0]--;
-                entry.lock.unlock();
+                if (entry.lock.isHeldByCurrentThread()) { // SkyHand - a region worker waiting for a chunk lets go of the guard locks
+                    entry.lock.unlock();
+                }
             }
         }
         reportIfDue();
@@ -404,12 +408,63 @@ public final class PluginEventGuard {
         return false;
     }
 
-    private static void warnTimeout(final Entry entry, final Event event) {
+    // SkyHand start - a region worker waiting for a chunk lets go of the guard locks
+    private static final Runnable NOTHING_RELEASED = () -> {};
+
+    /**
+     * Gives back the guard locks this thread holds while it waits for a chunk ({@link RegionWorkerWait}): the level's thread,
+     * which loads that chunk for it, calls ChunkLoadEvent, maybe for the same plugin, and would wait for this one in vain.
+     *
+     * @return what takes them again. In an order common to all threads, and never longer than any other wait of the guard: a lock
+     * still busy by then is left, and the rest of the handler runs without the guard
+     */
+    static Runnable releaseForWait() {
+        if (HELD.get()[0] == 0) {
+            return NOTHING_RELEASED;
+        }
+        final List<Entry> released = new ArrayList<>(2);
+        for (final Entry entry : ENTRIES.values()) {
+            while (entry.lock.isHeldByCurrentThread()) {
+                entry.lock.unlock();
+                released.add(entry);
+            }
+        }
+        released.sort(Comparator.comparingInt(entry -> entry.order));
+        return () -> {
+            Entry left = null;
+            for (final Entry entry : released) {
+                if (entry != left && !takeAgain(entry)) {
+                    left = entry;
+                }
+            }
+        };
+    }
+
+    private static boolean takeAgain(final Entry entry) {
+        boolean locked = entry.lock.tryLock();
+        if (!locked) {
+            final long start = System.nanoTime();
+            try {
+                locked = entry.lock.tryLock(DivineConfig.AsyncCategory.pluginGuardTimeoutMs, TimeUnit.MILLISECONDS);
+            } catch (final InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            entry.waitNanos.add(System.nanoTime() - start);
+            if (!locked) {
+                entry.timeouts.increment();
+                warnTimeout(entry, "a chunk load");
+            }
+        }
+        return locked;
+    }
+    // SkyHand end - a region worker waiting for a chunk lets go of the guard locks
+
+    private static void warnTimeout(final Entry entry, final String during) {
         final long now = System.nanoTime();
         final long next = entry.nextWarn.get();
         if (now - next >= 0 && entry.nextWarn.compareAndSet(next, now + WARN_INTERVAL_NANOS)) {
             LOGGER.warn("{} waited {} ms for its own handlers on {} during {}: this handler ran without the guard. If {} is thread-safe, add it to async.regionized-chunk-ticking.plugin-guard.parallel-plugins.",
-                entry.name, DivineConfig.AsyncCategory.pluginGuardTimeoutMs, Thread.currentThread().getName(), event.getEventName(), entry.name);
+                entry.name, DivineConfig.AsyncCategory.pluginGuardTimeoutMs, Thread.currentThread().getName(), during, entry.name);
         }
     }
 

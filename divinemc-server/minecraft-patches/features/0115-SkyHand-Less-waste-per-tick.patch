@@ -1,0 +1,744 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Tue, 29 Dec 2026 06:15:37 +0100
+Subject: [PATCH] SkyHand: Less waste per tick
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index 1918a93973c8918875a5217bfc04b16787a7e50f..a7fa8b787a3082c30966d79832992c93e440e807 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -617,7 +617,7 @@ public final class ChunkHolderManager {
+     }
+ 
+     <T> boolean addTicketAtLevel(final TicketType type, final long chunk, final int level, final T identifier, final boolean lock) {
+-        final long removeDelay = type.timeout() <= 0 ? NO_TIMEOUT_MARKER : type.timeout();
++        final long removeDelay = type.timeout() <= 0 ? NO_TIMEOUT_MARKER : skyhand$firstDelay(type.timeout()); // SkyHand - Less waste per tick
+         if (level > MAX_TICKET_LEVEL) {
+             return false;
+         }
+@@ -836,13 +836,32 @@ public final class ChunkHolderManager {
+         if (removeDelay == NO_TIMEOUT_MARKER) {
+             return false;
+         }
+-        --removeDelay;
++        removeDelay -= SKYHAND$EXPIRE_TICKS; // SkyHand - Less waste per tick
+         ((ChunkSystemTicket<?>)(Object)ticket).moonrise$setRemoveDelay(removeDelay);
+         return removeDelay <= 0L;
+     }
+ 
++    // SkyHand start - Less waste per tick
++    /**
++     * Tickets with a time limit (mostly chunks waiting to be unloaded, for 10 seconds) are counted down every few ticks: each of
++     * them asks for a lock and several lookups. They last their time and up to 8 ticks more: the first count down may come right
++     * after the ticket, so they start with more.
++     */
++    public static final long SKYHAND$EXPIRE_TICKS = 5L;
++
++    public static long skyhand$firstDelay(final long timeout) {
++        return timeout + SKYHAND$EXPIRE_TICKS - 1L;
++    }
++    // SkyHand end - Less waste per tick
++
+     public void tick() {
+         ++this.currentTick;
++        // SkyHand start - Less waste per tick
++        if (this.currentTick % SKYHAND$EXPIRE_TICKS != 0L) {
++            this.processTicketUpdates();
++            return;
++        }
++        // SkyHand end - Less waste per tick
+ 
+         final int sectionShift = ((ChunkSystemServerLevel)this.world).moonrise$getRegionChunkShift();
+ 
+diff --git a/net/minecraft/core/component/PatchedDataComponentMap.java b/net/minecraft/core/component/PatchedDataComponentMap.java
+index 03a660353ae6e8d04b3b988cbbe6529d1b90bda8..883a6e121391bab0244afff946d0e1c6f226da74 100644
+--- a/net/minecraft/core/component/PatchedDataComponentMap.java
++++ b/net/minecraft/core/component/PatchedDataComponentMap.java
+@@ -18,6 +18,12 @@ public final class PatchedDataComponentMap implements DataComponentMap, net.caff
+     private Reference2ObjectMap<DataComponentType<?>, Object> patch;
+     private boolean copyOnWrite;
+ 
++    // SkyHand start - Less waste per tick
++    public boolean skyhand$sharesPatch(final PatchedDataComponentMap other) {
++        return this.patch == other.patch;
++    }
++    // SkyHand end - Less waste per tick
++
+     public PatchedDataComponentMap(final DataComponentMap prototype) {
+         this(prototype, Reference2ObjectMaps.emptyMap(), true);
+     }
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 1846fe9382b5ebe33c104f20bef3e1914d9c3618..74e6bdbfcc2aba1215a5488c2f7f1f82c3e619d6 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -577,7 +577,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+                 spawnCountsReady.set(true);
+             }
+ 
+-            if (spawnCountsReady.getAndSet(false)) {
++            if (this.level.paperConfig().entities.spawning.perPlayerMobSpawns && spawnCountsReady.getAndSet(false)) { // SkyHand - Less waste per tick - tickChunks counts them itself for the other levels
+                 net.minecraft.server.MinecraftServer.getServer().mobSpawnExecutor.submit(() -> {
+                     int mapped = distanceManager.getNaturalSpawnChunkCount();
+                     ca.spottedleaf.moonrise.common.list.IteratorSafeOrderedReferenceSet.Iterator<Entity> objectiterator = level.entityTickList.entities.iterator(ca.spottedleaf.moonrise.common.list.IteratorSafeOrderedReferenceSet.ITERATOR_FLAG_SEE_ADDITIONS);
+@@ -659,7 +659,13 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         boolean doMobSpawning = this.level.getGameRules().get(GameRules.SPAWN_MOBS) && !this.level.players().isEmpty(); // CraftBukkit
+         int tickSpeed = this.level.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
+         List<MobCategory> spawningCategories;
++        this.skyhand$inhabitedTicks++; // SkyHand - Less waste per tick
+         if (doMobSpawning && (this.spawnEnemies || this.spawnFriendlies)) { // Paper
++            // SkyHand start - Less waste per tick - with ticks-per-spawn, most ticks spawn nothing: the chunks are gone through on the others
++            if (this.skyhand$nothingSpawnsThisTick()) {
++                spawningCategories = List.of();
++            } else {
++            // SkyHand end - Less waste per tick
+             // Paper start - PlayerNaturallySpawnCreaturesEvent
+             for (ServerPlayer player : this.level.players()) {
+                 int chunkRange = Math.min(level.paperConfig().entities.spawning.mobSpawnRange, player.getBukkitEntity().getViewDistance());
+@@ -670,12 +676,18 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             // Paper end - PlayerNaturallySpawnCreaturesEvent
+             boolean spawnPersistent = this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) != 0L && this.level.getGameTime() % this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) == 0L; // CraftBukkit
+             spawningCategories = NaturalSpawner.getFilteredSpawningCategories(this.lastSpawnState, this.spawnFriendlies, this.spawnEnemies, spawnPersistent, this.level); // CraftBukkit // DivineMC - Pufferfish: Optimize mob spawning
++            } // SkyHand - Less waste per tick
+         } else {
+             spawningCategories = List.of();
+         }
+ 
+         // DivineMC start - Regionized Chunk Ticking
+         final CompletableFuture<Void> spawns;
++        // SkyHand start - Less waste per tick - only the time spent in the chunks to count, once in a while, unless there is thunder
++        if (spawningCategories.isEmpty() && this.skyhand$inhabitedTicks < 20 && !this.level.isThundering()) {
++            spawns = CompletableFuture.completedFuture(null);
++        } else
++        // SkyHand end - Less waste per tick
+         if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.asyncNaturalSpawn) {
+             spawns = CompletableFuture.runAsync(() -> org.bxteam.divinemc.async.rct.RegionizedChunkTicking.runInLevel(this.level, () -> naturalSpawn(profiler, spawningCategories)), org.bxteam.divinemc.async.rct.RegionizedChunkTicking.REGION_EXECUTOR);
+         } else {
+@@ -694,9 +706,27 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         // DivineMC end - Regionized Chunk Ticking
+     }
+ 
++    // SkyHand start - Less waste per tick
++    private int skyhand$inhabitedTicks; // ticks not yet added to the inhabited time of the chunks around the players
++
++    /** No mob category is due at this tick (ticks-per-spawn), as NaturalSpawner#getFilteredSpawningCategories would find. */
++    private boolean skyhand$nothingSpawnsThisTick() {
++        final long time = this.level.getGameTime();
++        for (final it.unimi.dsi.fastutil.longs.LongIterator every = this.level.ticksPerSpawnCategory.values().iterator(); every.hasNext(); ) {
++            final long ticks = every.nextLong();
++            if (ticks != 0L && time % ticks == 0L) {
++                return false;
++            }
++        }
++        return !this.level.ticksPerSpawnCategory.isEmpty();
++    }
++    // SkyHand end - Less waste per tick
++
+     // DivineMC start - Regionized Chunk Ticking
+     private void naturalSpawn(final ProfilerFiller profiler, final List<MobCategory> spawningCategories) {
+         List<LevelChunk> spawningChunks = this.spawningChunks;
++        final int inhabitedTicks = this.skyhand$inhabitedTicks; // SkyHand - Less waste per tick
++        this.skyhand$inhabitedTicks = 0; // SkyHand - Less waste per tick
+ 
+         try {
+             profiler.popPush("filteringSpawningChunks");
+@@ -711,6 +741,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+             profiler.popPush("tickSpawningChunks");
+ 
+             for (LevelChunk chunk : spawningChunks) {
++                if (inhabitedTicks > 1) chunk.setInhabitedTime(chunk.getInhabitedTime() + inhabitedTicks - 1); // SkyHand - Less waste per tick
+                 this.tickSpawningChunk(chunk, spawningCategories, this.lastSpawnState); // DivineMC - Pufferfish: Optimize mob spawning
+             }
+         } finally {
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 299c4cc051a97fc18b223cca49ee76f351e82b1c..7f63999c2fe0d1b134e9324e7fe08a575e6da753 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -119,7 +119,7 @@ public class ServerEntity {
+         // Paper end - optimise collisions
+         this.entity.updateDataBeforeSync();
+         List<Entity> passengers = this.entity.getPassengers();
+-        if (!passengers.equals(this.lastPassengers)) {
++        if (passengers != this.lastPassengers && !passengers.equals(this.lastPassengers)) { // SkyHand - Less waste per tick - usually the same empty list
+             this.synchronizer.sendToTrackingPlayers(new ClientboundSetPassengersPacket(this.entity));
+             // Paper start - Allow riding players
+             if (this.entity instanceof ServerPlayer player) {
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index dd059effe1ded0817cc9347becf5e52bc74f3f10..a33487ad6c9c8e6e9caf669af0dc33e0e0962d41 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -211,7 +211,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     private final LevelTicks<Fluid> fluidTicks = new LevelTicks<>(this::isPositionTickingWithEntitiesLoaded);
+     private final PathTypeCache pathTypesByPosCache = new PathTypeCache();
+     private final Set<Mob> navigatingMobs = java.util.concurrent.ConcurrentHashMap.newKeySet(); // DivineMC - Regionized Chunk Ticking
+-    private final ThreadLocal<Boolean> isUpdatingNavigations = ThreadLocal.withInitial(() -> Boolean.FALSE); // DivineMC - Regionized Chunk Ticking
++    private final ThreadLocal<Boolean> isUpdatingNavigations = new org.bxteam.divinemc.util.ThreadLocalFlag(); // DivineMC - Regionized Chunk Ticking
+     // SkyHand start - Skip block updates players cannot see
+     private List<BlockPos> hiddenCactiThisTick = new ArrayList<>(); // guarded by hiddenCactiLock
+     private List<BlockPos> hiddenCactiLastTick = new ArrayList<>(); // guarded by hiddenCactiLock
+@@ -1111,6 +1111,42 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     // Paper start - optimise random ticking
+     private final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = new ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom(net.minecraft.world.level.levelgen.RandomSupport.generateUniqueSeed());
+ 
++    // SkyHand start - Less waste per tick
++    private static final int SKYHAND$SECTIONS_RECHECK_TICKS = 40;
++    private static final double SKYHAND$LOG_NO_PRECIPITATION = Math.log(1.0 - 1.0 / 48.0);
++
++    /**
++     * Ice and snow: one draw out of 48 ticks a column of the chunk. The number of draws until the next such one is drawn at
++     * once, with the same odds, instead of drawing for every chunk at every tick.
++     */
++    private void skyhand$iceAndSnow(final LevelChunk chunk, final int draws, final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom random) {
++        int left = chunk.skyhand$precipitationIn;
++        if (left < 0) {
++            left = skyhand$drawsWithoutPrecipitation(random);
++        }
++        int remaining = draws;
++        while (left < remaining) {
++            remaining -= left + 1;
++            final BlockPos column = this.getBlockRandomPos(chunk.getPos().getMinBlockX(), 0, chunk.getPos().getMinBlockZ(), 15);
++            // without rain only water freezes: nothing to look for (biome, light) above anything else
++            if (this.isRaining() || skyhand$isTopWater(chunk, column)) {
++                this.tickPrecipitation(column);
++            }
++            left = skyhand$drawsWithoutPrecipitation(random);
++        }
++        chunk.skyhand$precipitationIn = left - remaining;
++    }
++
++    private static int skyhand$drawsWithoutPrecipitation(final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom random) {
++        return (int) (Math.log(1.0 - random.nextDouble()) / SKYHAND$LOG_NO_PRECIPITATION);
++    }
++
++    private static boolean skyhand$isTopWater(final LevelChunk chunk, final BlockPos column) {
++        final int top = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX() & 15, column.getZ() & 15);
++        return top >= chunk.getMinY() && chunk.getBlockState(new BlockPos(column.getX(), top, column.getZ())).getFluidState().is(net.minecraft.tags.FluidTags.WATER);
++    }
++    // SkyHand end - Less waste per tick
++
+     // DivineMC start - Optimize level ticking
+     private void optimiseRandomTick(final LevelChunk chunk, final int tickSpeed) {
+         final LevelChunkSection[] sections = chunk.getSections();
+@@ -1122,9 +1158,28 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         final int offsetX = cpos.x() << 4;
+         final int offsetZ = cpos.z() << 4;
+ 
+-        for (int sectionIndex = 0, sectionsLen = sections.length; sectionIndex < sectionsLen; sectionIndex++) {
++        // SkyHand start - Less waste per tick - most sections of a void world hold nothing that ticks, reading each of them was most of this
++        final int sectionsLen = sections.length;
++        if (sectionsLen > Long.SIZE || --chunk.skyhand$sectionsRecheck < 0) {
++            chunk.skyhand$sectionsRecheck = SKYHAND$SECTIONS_RECHECK_TICKS;
++            long ticking = 0L;
++            for (int sectionIndex = 0; sectionIndex < Math.min(sectionsLen, Long.SIZE); sectionIndex++) {
++                if (sections[sectionIndex].isRandomlyTickingBlocks()) ticking |= 1L << sectionIndex;
++            }
++            chunk.skyhand$tickingSections = ticking;
++        }
++        long left = chunk.skyhand$tickingSections;
++        for (int sectionIndex = 0; sectionsLen > Long.SIZE ? sectionIndex < sectionsLen : left != 0L; sectionIndex++) {
++            if (sectionsLen <= Long.SIZE) {
++                sectionIndex = Long.numberOfTrailingZeros(left);
++                left &= left - 1L;
++            }
+             final LevelChunkSection section = sections[sectionIndex];
+-            if (!section.isRandomlyTickingBlocks()) continue;
++            if (!section.isRandomlyTickingBlocks()) {
++                if (sectionsLen <= Long.SIZE) chunk.skyhand$tickingSections &= ~(1L << sectionIndex);
++                continue;
++            }
++            // SkyHand end - Less waste per tick
+             final int offsetY = (sectionIndex + minSection) << 4;
+             final net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> states = section.getStates();
+ 
+@@ -1166,11 +1221,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         profiler.push("iceandsnow");
+ 
+         if (!this.paperConfig().environment.disableIceAndSnow) { // Paper - Option to disable ice and snow
+-        for (int i = 0; i < tickSpeed; i++) {
+-            if (simpleRandom.nextInt(48) == 0) { // Paper - optimise random ticking
+-                this.tickPrecipitation(this.getBlockRandomPos(minX, 0, minZ, 15));
+-            }
+-        }
++        this.skyhand$iceAndSnow(chunk, tickSpeed, simpleRandom); // SkyHand - Less waste per tick
+         } // Paper - Option to disable ice and snow
+ 
+         profiler.popPush("tickBlocks");
+@@ -2968,11 +3019,20 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+ 
+     @Override
+     public WorldBorder getWorldBorder() {
++        // SkyHand start - Less waste per tick - every block entity and every collision asks for it, and it never changes object
++        final WorldBorder known = this.skyhand$worldBorder;
++        if (known != null) {
++            return known;
++        }
++        // SkyHand end - Less waste per tick
+         WorldBorder worldBorder = this.getDataStorage().computeIfAbsent(WorldBorder.TYPE);
+         worldBorder.applyInitialSettings(this.levelData.getGameTime());
++        this.skyhand$worldBorder = worldBorder; // SkyHand - Less waste per tick
+         return worldBorder;
+     }
+ 
++    private volatile @Nullable WorldBorder skyhand$worldBorder; // SkyHand - Less waste per tick - published once its settings are in place
++
+     @Override
+     public RecipeManager recipeAccess() {
+         return this.server.getRecipeManager();
+@@ -3098,6 +3158,44 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         return ServerEntityGetter.super.getNearestPlayer(x, y, z, range, predicate);
+     }
+ 
++    @Override
++    public net.minecraft.world.entity.player.@Nullable Player getNearestPlayer(final net.minecraft.world.entity.ai.targeting.TargetingConditions conditions, final LivingEntity source) {
++        return this.getNearestPlayer(conditions, source, source.getX(), source.getY(), source.getZ());
++    }
++
++    /** Same for the goals of mobs (food in hand, target): a target is never farther than the range asked for. */
++    @Override
++    public net.minecraft.world.entity.player.@Nullable Player getNearestPlayer(
++        final net.minecraft.world.entity.ai.targeting.TargetingConditions conditions, final LivingEntity source, final double x, final double y, final double z
++    ) {
++        final double range = conditions.skyhand$range();
++        if (source == null || range <= 0.0 || range > SKYHAND$SEARCH_RANGE - 16.0 || this.players.size() <= SKYHAND$SEARCH_ALL_TARGETS) {
++            return ServerEntityGetter.super.getNearestPlayer(conditions, source, x, y, z);
++        }
++        final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = this.skyhand$playersAround(source.getX(), source.getZ());
++        if (players == null) {
++            return null;
++        }
++        final ServerPlayer[] raw = players.getRawDataUnchecked();
++        double best = Double.MAX_VALUE;
++        ServerPlayer result = null;
++        for (int i = 0, size = Math.min(players.size(), raw.length); i < size; i++) {
++            final ServerPlayer player = raw[i];
++            if (player == null) {
++                continue;
++            }
++            final double distance = player.distanceToSqr(x, y, z);
++            if (distance < best && conditions.test(this, source, player)) {
++                best = distance;
++                result = player;
++            }
++        }
++        return result;
++    }
++
++    /** Each player is asked more than its distance there: looking up the ones around pays off sooner. */
++    private static final int SKYHAND$SEARCH_ALL_TARGETS = SKYHAND$VERIFY_SEARCH ? 0 : 3;
++
+     @Override
+     public boolean hasNearbyAlivePlayerThatAffectsSpawning(final double x, final double y, final double z, final double range) {
+         if (range < 0.0 || range > SKYHAND$SEARCH_RANGE || this.players.size() <= SKYHAND$SEARCH_ALL_PLAYERS) {
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index e450632d48ed494af7bb751b69a04820d210e992..10da5250c1b124b70975539db100b3c633c95993 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -893,19 +893,23 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+                 }
+ 
+                 this.foodData.tick(this);
+-                this.awardStat(Stats.PLAY_TIME);
+-                this.awardStat(Stats.TOTAL_WORLD_TIME);
++                // SkyHand start - Less waste per tick - counted here, written every few ticks
++                this.skyhand$played++;
+                 if (this.isAlive()) {
+-                    this.awardStat(Stats.TIME_SINCE_DEATH);
++                    this.skyhand$alive++;
+                 }
+ 
+                 if (this.isDiscrete()) {
+-                    this.awardStat(Stats.CROUCH_TIME);
++                    this.skyhand$sneaked++;
+                 }
+ 
+                 if (!this.isSleeping()) {
+-                    this.awardStat(Stats.TIME_SINCE_REST);
++                    this.skyhand$awake++;
+                 }
++                if (this.skyhand$played >= SKYHAND$TIME_STATS_TICKS) {
++                    this.skyhand$writeTimeStats();
++                }
++                // SkyHand end - Less waste per tick
+             // Paper start - Rework map holder tracking - spectators touching unloaded chunks are not ticked, still keep their map holders up to date
+             } else if (this.valid) {
+                 this.tickInventoryMapsWithoutInventoryTick();
+@@ -2248,8 +2252,27 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, score -> score.add(count)); // CraftBukkit - Get our scores instead
+     }
+ 
++    // SkyHand start - Less waste per tick
++    private static final int SKYHAND$TIME_STATS_TICKS = 5;
++    private int skyhand$played, skyhand$alive, skyhand$sneaked, skyhand$awake;
++
++    /** Writes the time counted since the last call, also before a statistic goes back to zero and before the player is saved. */
++    public void skyhand$writeTimeStats() {
++        final int played = this.skyhand$played, alive = this.skyhand$alive, sneaked = this.skyhand$sneaked, awake = this.skyhand$awake;
++        this.skyhand$played = this.skyhand$alive = this.skyhand$sneaked = this.skyhand$awake = 0;
++        if (played > 0) {
++            this.awardStat(Stats.PLAY_TIME, played);
++            this.awardStat(Stats.TOTAL_WORLD_TIME, played);
++        }
++        if (alive > 0) this.awardStat(Stats.TIME_SINCE_DEATH, alive);
++        if (sneaked > 0) this.awardStat(Stats.CROUCH_TIME, sneaked);
++        if (awake > 0) this.awardStat(Stats.TIME_SINCE_REST, awake);
++    }
++    // SkyHand end - Less waste per tick
++
+     @Override
+     public void resetStat(final Stat<?> stat) {
++        this.skyhand$writeTimeStats(); // SkyHand - Less waste per tick
+         this.stats.setValue(this, stat, 0);
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, ScoreAccess::reset); // CraftBukkit - Get our scores instead
+     }
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index d6edde81585ffbc2a1b3ad4014d879a49370a537..8858dbca1fecd3256b836196e667f670b24a0748 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -449,6 +449,7 @@ public abstract class PlayerList {
+         this.playerIo.save(player);
+         ServerStatsCounter stats = player.getStats(); // CraftBukkit
+         if (stats != null) {
++            player.skyhand$writeTimeStats(); // SkyHand - Less waste per tick
+             stats.save();
+         }
+ 
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index ba190a0ac459aa7ee61857d3f0ce062dca7264a6..fe93db447c03e7a61b2783185b9f5a247cdf5fc9 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -1841,8 +1841,60 @@ public abstract class Entity
+         return SoundEvents.GENERIC_SPLASH;
+     }
+ 
++    // SkyHand start - Less waste per tick
++    /**
++     * True when every block this movement can reach is air, as for most mobs most of the time: no block to be inside of, so
++     * the search ({@link BlockGetter#forEachBlockIntersectedBetween}) would find nothing to do.
++     */
++    private boolean skyhand$staysInAir(final Entity.Movement movement) {
++        if (!(this.level instanceof final ServerLevel serverLevel)) {
++            return false;
++        }
++        final Vec3 to = movement.to();
++        final double moveX = to.x - movement.from().x;
++        final double moveY = to.y - movement.from().y;
++        final double moveZ = to.z - movement.from().z;
++        final AABB box = this.makeBoundingBox(to);
++        // the box where it is and the one it comes from, shrunk as the search does, with a margin along the moves
++        final double shrink = 1.0E-5F;
++        final int minX = Mth.floor(box.minX + shrink - Math.max(moveX, 0.0) - (moveX == 0.0 ? 0.0 : 1.0E-4));
++        final int minY = Mth.floor(box.minY + shrink - Math.max(moveY, 0.0) - (moveY == 0.0 ? 0.0 : 1.0E-4));
++        final int minZ = Mth.floor(box.minZ + shrink - Math.max(moveZ, 0.0) - (moveZ == 0.0 ? 0.0 : 1.0E-4));
++        final int maxX = Mth.floor(box.maxX - shrink - Math.min(moveX, 0.0) + (moveX == 0.0 ? 0.0 : 1.0E-4));
++        final int maxY = Mth.floor(box.maxY - shrink - Math.min(moveY, 0.0) + (moveY == 0.0 ? 0.0 : 1.0E-4));
++        final int maxZ = Mth.floor(box.maxZ - shrink - Math.min(moveZ, 0.0) + (moveZ == 0.0 ? 0.0 : 1.0E-4));
++        if ((long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1) > 64L || maxX < minX || maxY < minY || maxZ < minZ) {
++            return false;
++        }
++        for (int chunkX = minX >> 4; chunkX <= maxX >> 4; chunkX++) {
++            for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++) {
++                final net.minecraft.world.level.chunk.LevelChunk chunk = serverLevel.getChunkIfLoaded(chunkX, chunkZ);
++                if (chunk == null) {
++                    return false;
++                }
++                final net.minecraft.world.level.chunk.LevelChunkSection[] sections = chunk.getSections();
++                for (int y = minY; y <= maxY; y++) {
++                    final int index = chunk.getSectionIndex(y);
++                    if (index < 0 || index >= sections.length || sections[index].hasOnlyAir()) {
++                        continue;
++                    }
++                    for (int x = Math.max(minX, chunkX << 4), endX = Math.min(maxX, chunkX << 4 | 15); x <= endX; x++) {
++                        for (int z = Math.max(minZ, chunkZ << 4), endZ = Math.min(maxZ, chunkZ << 4 | 15); z <= endZ; z++) {
++                            if (!sections[index].getBlockState(x & 15, y & 15, z & 15).isAir()) {
++                                return false;
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        return true;
++    }
++    // SkyHand end - Less waste per tick
++
+     private void checkInsideBlocks(final List<Entity.Movement> movements, final InsideBlockEffectApplier.StepBasedCollector effectCollector) {
+         if (this.isAffectedByBlocks()) {
++            if (movements.size() == 1 && this.skyhand$staysInAir(movements.get(0))) return; // SkyHand - Less waste per tick
+             LongSet visitedBlocks = this.visitedBlocks;
+ 
+             for (Entity.Movement movement : movements) {
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 6276908b17e087362cf6075dd336cc1d27cd39db..8b4956963fbccee85838fb2330b517183a0c0b78 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -586,7 +586,18 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         return 0.0F;
+     }
+ 
++    private boolean skyhand$mayBeSlowed = true; // SkyHand - Less waste per tick
++
+     private void updateFrozenEffectMovementSpeedPenalty() {
++        // SkyHand start - Less waste per tick - nothing to take off when nothing was put on
++        if (this.getTicksFrozen() > 0) {
++            this.skyhand$mayBeSlowed = true;
++        } else if (this.skyhand$mayBeSlowed) {
++            this.skyhand$mayBeSlowed = false;
++        } else {
++            return;
++        }
++        // SkyHand end - Less waste per tick
+         AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+         if (speed != null) {
+             if (this.getTicksFrozen() > 0) {
+diff --git a/net/minecraft/world/entity/ai/navigation/PathNavigation.java b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+index baf567b68bd04116cddcf382c344098398a4d9a2..ff907ebbb33e37af0f3048db8e8e4c6c8a3286fd 100644
+--- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
++++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+@@ -180,7 +180,7 @@ public abstract class PathNavigation {
+         // Paper start - EntityPathfindEvent
+         boolean copiedSet = false;
+         for (BlockPos possibleTarget : targets) {
+-            if (!this.mob.level().getWorldBorder().isWithinBounds(possibleTarget) || !new com.destroystokyo.paper.event.entity.EntityPathfindEvent(this.mob.getBukkitEntity(), // Paper - don't path out of world border
++            if (!this.mob.level().getWorldBorder().isWithinBounds(possibleTarget) || com.destroystokyo.paper.event.entity.EntityPathfindEvent.getHandlerList().getRegisteredListeners().length != 0 && !new com.destroystokyo.paper.event.entity.EntityPathfindEvent(this.mob.getBukkitEntity(), // Paper - don't path out of world border
+                 org.bukkit.craftbukkit.util.CraftLocation.toBukkit(possibleTarget, this.mob.level()), target == null ? null : target.getBukkitEntity()).callEvent()) {
+                 if (!copiedSet) {
+                     copiedSet = true;
+diff --git a/net/minecraft/world/entity/ai/targeting/TargetingConditions.java b/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
+index 1b633e80d6c5a45fb707b831533fc28391977b1a..99d57e26317c9fa718d70ad159da207b5ff70325 100644
+--- a/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
++++ b/net/minecraft/world/entity/ai/targeting/TargetingConditions.java
+@@ -36,6 +36,12 @@ public class TargetingConditions {
+         return clone;
+     }
+ 
++    // SkyHand start - Search the nearest player among the players around
++    public double skyhand$range() {
++        return this.range;
++    }
++    // SkyHand end - Search the nearest player among the players around
++
+     public TargetingConditions range(final double range) {
+         this.range = range;
+         return this;
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 5e5dad942027df7b888b575550cf81f6e3940e87..b971b1f25a06b31b21f29e51841de9595715bcdf 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -420,6 +420,13 @@ public abstract class Player extends Avatar implements ContainerUser {
+     }
+ 
+     public void updatePlayerPose() {
++        // SkyHand start - Less waste per tick - where there is room to stand or crouch, there is room to swim: one search instead of two
++        final Pose wanted = this.getDesiredPose();
++        if ((wanted == Pose.STANDING || wanted == Pose.CROUCHING) && this.canPlayerFitWithinBlocksAndEntitiesWhen(wanted)) {
++            this.setPose(wanted);
++            return;
++        }
++        // SkyHand end - Less waste per tick
+         if (this.canPlayerFitWithinBlocksAndEntitiesWhen(Pose.SWIMMING)) {
+             Pose desiredPose = this.getDesiredPose();
+             Pose actualPose;
+diff --git a/net/minecraft/world/entity/vehicle/boat/AbstractBoat.java b/net/minecraft/world/entity/vehicle/boat/AbstractBoat.java
+index a893c5ec24efcb83e89e63285d7bc09fa5d85f25..04f6ea5a46c77c506c2dc6ffd1d5314c2a331728 100644
+--- a/net/minecraft/world/entity/vehicle/boat/AbstractBoat.java
++++ b/net/minecraft/world/entity/vehicle/boat/AbstractBoat.java
+@@ -280,7 +280,7 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
+         org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(this.position(), this.level(), this.getYRot(), this.getXRot());
+         org.bukkit.entity.Vehicle vehicle = (org.bukkit.entity.Vehicle) this.getBukkitEntity();
+ 
+-        new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent();
++        if (org.bukkit.event.vehicle.VehicleUpdateEvent.getHandlerList().getRegisteredListeners().length != 0) new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent(); // SkyHand - Less waste per tick
+ 
+         if (this.lastLocation != null && !this.lastLocation.equals(to)) {
+             org.bukkit.event.vehicle.VehicleMoveEvent event = new org.bukkit.event.vehicle.VehicleMoveEvent(vehicle, this.lastLocation, to);
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+index e251e079416063f6447726c8ff824fa1bbc25910..e5f65cd2745f5ebf4e6eb4d1036b7c170b9164bc 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -357,7 +357,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         // SkyHand start - Skip rail physics of an idle minecart
+         if (this.isIdleOnRail()) {
+             this.behavior.pushAndPickupEntities(); // still push minecarts that run into it, as in vanilla
+-            new org.bukkit.event.vehicle.VehicleUpdateEvent((org.bukkit.entity.Vehicle) this.getBukkitEntity()).callEvent();
++            if (org.bukkit.event.vehicle.VehicleUpdateEvent.getHandlerList().getRegisteredListeners().length != 0) new org.bukkit.event.vehicle.VehicleUpdateEvent((org.bukkit.entity.Vehicle) this.getBukkitEntity()).callEvent(); // SkyHand - Less waste per tick
+             this.firstTick = false;
+             return;
+         }
+@@ -369,7 +369,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(this.position(), this.level(), this.getYRot(), this.getXRot());
+         org.bukkit.entity.Vehicle vehicle = (org.bukkit.entity.Vehicle) this.getBukkitEntity();
+ 
+-        new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent();
++        if (org.bukkit.event.vehicle.VehicleUpdateEvent.getHandlerList().getRegisteredListeners().length != 0) new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle).callEvent(); // SkyHand - Less waste per tick
+ 
+         if (!from.equals(to)) {
+             new org.bukkit.event.vehicle.VehicleMoveEvent(vehicle, from, to).callEvent();
+diff --git a/net/minecraft/world/inventory/AbstractContainerMenu.java b/net/minecraft/world/inventory/AbstractContainerMenu.java
+index 7d17741a4071220e6cbc033f87a48e24ffe4402d..bf634dc8e288ab516b77fc24ef5daf5a52584b93 100644
+--- a/net/minecraft/world/inventory/AbstractContainerMenu.java
++++ b/net/minecraft/world/inventory/AbstractContainerMenu.java
+@@ -318,7 +318,11 @@ public abstract class AbstractContainerMenu {
+             for (ContainerListener containerListener : this.containerListeners) {
+                 containerListener.slotChanged(this, i, localExpected, newItem); // Paper - Add PlayerInventorySlotChangeEvent
+             }
++        // SkyHand start - Less waste per tick - a plugin put the same item again: compare with that one from now on
++        } else if (!ItemStack.skyhand$comparesFast(localExpected, current)) {
++            this.lastSlots.set(i, currentCopy.get());
+         }
++        // SkyHand end - Less waste per tick
+     }
+ 
+     public void synchronizeSlotToRemote(final int i, final ItemStack current, final Supplier<ItemStack> currentCopy) {
+diff --git a/net/minecraft/world/inventory/RemoteSlot.java b/net/minecraft/world/inventory/RemoteSlot.java
+index 14146628c5b1a972317f9889ff6a45ab1f697f67..dc54c9e717a7af2c39e18f01dd9264e9d04d212b 100644
+--- a/net/minecraft/world/inventory/RemoteSlot.java
++++ b/net/minecraft/world/inventory/RemoteSlot.java
+@@ -51,7 +51,15 @@ public interface RemoteSlot {
+         @Override
+         public boolean matches(final ItemStack local) {
+             if (this.remoteStack != null) {
+-                return ItemStack.matches(this.remoteStack, local);
++                // SkyHand start - Less waste per tick - a plugin put the same item again: compare with that one from now on
++                if (!ItemStack.matches(this.remoteStack, local)) {
++                    return false;
++                }
++                if (!ItemStack.skyhand$comparesFast(this.remoteStack, local)) {
++                    this.remoteStack = local.copy();
++                }
++                return true;
++                // SkyHand end - Less waste per tick
+             } else if (this.remoteHash != null && this.remoteHash.matches(local, this.hasher)) {
+                 this.remoteStack = local.copy();
+                 return true;
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index 031de9b922e2ee8ec43af79612f789b58cae5256..b87f24b8ebb4ee589cad2a33f50f5a99b067d9d7 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -896,6 +896,16 @@ public final class ItemStack implements DataComponentHolder, ItemInstance, net.c
+         return a.is(b.getItem());
+     }
+ 
++    // SkyHand start - Less waste per tick
++    /**
++     * For two equal items: false when their components are two equal sets instead of one and the same, which takes going
++     * through all of them (texts included) to find out, each time they are compared.
++     */
++    public static boolean skyhand$comparesFast(final ItemStack a, final ItemStack b) {
++        return a == b || a.isEmpty() || a.components.skyhand$sharesPatch(b.components);
++    }
++    // SkyHand end - Less waste per tick
++
+     public static boolean isSameItemSameComponents(final ItemStack a, final ItemStack b) {
+         return a.is(b.getItem()) && (a.isEmpty() && b.isEmpty() || Objects.equals(a.components, b.components));
+     }
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index ee66aa5703a3b1088918b92972a9ac1278d30002..39fa93a72b9e7930f01819058e73ac98c095bdc8 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -116,7 +116,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+         .add(new ExplosionParticleInfo(ParticleTypes.POOF, 0.5F, 1.0F))
+         .add(new ExplosionParticleInfo(ParticleTypes.SMOKE, 1.0F, 1.0F))
+         .build();
+-    public final it.unimi.dsi.fastutil.objects.ObjectArrayList<TickingBlockEntity> blockEntityTickers = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>(); // DivineMC - compact block entity tickers in place - Fix MC-117075
++    public final it.unimi.dsi.fastutil.objects.ObjectArrayList<TickingBlockEntity> blockEntityTickers = new org.bxteam.divinemc.block.TickerList(); // DivineMC - compact block entity tickers in place - Fix MC-117075 // SkyHand - Block entities kept by region
+     protected final CollectingNeighborUpdater neighborUpdater;
+     private final List<TickingBlockEntity> pendingBlockEntityTickers = java.util.Collections.synchronizedList(new ArrayList<>()); // DivineMC - Regionized Chunk Ticking
+     private boolean tickingBlockEntities;
+@@ -146,8 +146,8 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     public org.bukkit.generator.@Nullable ChunkGenerator generator;
+ 
+     // DivineMC start - Regionized Chunk Ticking - thread-safe block capture
+-    public final ThreadLocal<Boolean> captureBlockStates = ThreadLocal.withInitial(() -> Boolean.FALSE);
+-    public final ThreadLocal<Boolean> captureTreeGeneration = ThreadLocal.withInitial(() -> Boolean.FALSE);
++    public final ThreadLocal<Boolean> captureBlockStates = new org.bxteam.divinemc.util.ThreadLocalFlag(); // SkyHand - Less waste per tick - read by every block lookup and change
++    public final ThreadLocal<Boolean> captureTreeGeneration = new org.bxteam.divinemc.util.ThreadLocalFlag(); // SkyHand - Less waste per tick - read by every block lookup and change
+     public final ThreadLocal<Map<BlockPos, org.bukkit.craftbukkit.block.CraftBlockState>> capturedBlockStates = ThreadLocal.withInitial(java.util.LinkedHashMap::new); // Paper
+     public final ThreadLocal<Map<BlockPos, BlockEntity>> capturedBlockEntities = ThreadLocal.withInitial(java.util.LinkedHashMap::new); // Paper - Retain block place order when capturing blockstates
+     public final ThreadLocal<@Nullable List<net.minecraft.world.entity.item.ItemEntity>> captureDrops = new ThreadLocal<>();
+@@ -159,7 +159,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     public int wakeupInactiveRemainingMonsters;
+     public int wakeupInactiveRemainingVillagers;
+     // Paper end - EAR 2
+-    public final ThreadLocal<Boolean> populating = ThreadLocal.withInitial(() -> Boolean.FALSE); // DivineMC - Regionized Chunk Ticking - thread-safe block capture
++    public final ThreadLocal<Boolean> populating = new org.bxteam.divinemc.util.ThreadLocalFlag(); // DivineMC - Regionized Chunk Ticking - thread-safe block capture
+     public int currentPrimedTnt = 0; // Paper - max TNT per tick; reset each tick
+     // Paper start - add paper world config
+     private final io.papermc.paper.configuration.WorldConfiguration paperConfig;
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index daa6325a42a1f74fc6bfab7b67d1d383a2664ccc..c49e618cc681d5b0dfb471a4cf3c4984415e3c57 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -373,6 +373,19 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         */ // Paper - Perf: Optimise Chunk#getFluid
+     }
+ 
++    // SkyHand start - Less waste per tick
++    /** Sections that may hold blocks with random ticks, the others are not even looked at. Worked out again now and then ({@link #skyhand$sectionsRecheck}), for blocks changed without going through setBlockState. */
++    public long skyhand$tickingSections;
++    public int skyhand$sectionsRecheck;
++    /** Draws left before the next one that ticks ice and snow in this chunk, -1 before the first. */
++    public int skyhand$precipitationIn = -1;
++
++    /** To call after replacing sections: what was known of them is worked out again. */
++    public void skyhand$sectionsReplaced() {
++        this.skyhand$sectionsRecheck = 0;
++    }
++    // SkyHand end - Less waste per tick
++
+     @Override
+     public @Nullable BlockState setBlockState(final BlockPos pos, final BlockState state, final @Block.UpdateFlags int flags) {
+         if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.enableParallelWorldTicking) ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.level, pos, "Updating block asynchronously"); // DivineMC - Parallel world ticking
+@@ -390,6 +403,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+         if (oldState == state) {
+             return null;
+         }
++        if (state.isRandomlyTicking()) this.skyhand$tickingSections |= 1L << this.getSectionIndex(y); // SkyHand - Less waste per tick
+ 
+         Block newBlock = state.getBlock();
+         // DivineMC start - lithium: combined_heightmap_update
+diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+index 4213871d88b14d1bb213ca1641daa37fb2ca93df..d24f3fc00c9f2eacd8eb8c68e1f6b8294954e6f7 100644
+--- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+@@ -50,11 +50,22 @@ public class CollectingNeighborUpdater implements NeighborUpdater {
+         final @Block.UpdateFlags int updateFlags,
+         final int updateLimit
+     ) {
++        if (this.skyhand$nothingToReshape(pos)) return; // SkyHand - Less waste per tick
+         this.addAndRun(
+             pos, new CollectingNeighborUpdater.ShapeUpdate(direction, neighborState, pos.immutable(), neighborPos.immutable(), updateFlags, updateLimit)
+         );
+     }
+ 
++    // SkyHand start - Less waste per tick
++    /** Air has no shape to change: most neighbours of a crop that grows. Only when this update would run at once, or something may come here before it. */
++    private boolean skyhand$nothingToReshape(final BlockPos pos) {
++        return this.debugListener == null
++            && org.bxteam.divinemc.config.DivineConfig.AsyncCategory.rctPerThreadNeighborUpdates
++            && this.perThread.get().count == 0
++            && this.level.getBlockState(pos).isAir();
++    }
++    // SkyHand end - Less waste per tick
++
+     @Override
+     public void neighborChanged(final BlockPos pos, final Block block, final @Nullable Orientation orientation) {
+         this.addAndRun(pos, new CollectingNeighborUpdater.SimpleNeighborUpdate(pos, block, orientation));
+diff --git a/net/minecraft/world/level/redstone/NeighborUpdater.java b/net/minecraft/world/level/redstone/NeighborUpdater.java
+index 4a830b4304c08f5a63b37e20642ac560fbf3fa12..b7f7f61a12f80ac0bc318d1a8bede1bdd64a6371 100644
+--- a/net/minecraft/world/level/redstone/NeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
+@@ -75,12 +75,14 @@ public interface NeighborUpdater {
+         // Paper end - Add source block to BlockPhysicsEvent
+         try {
+             // CraftBukkit start
++            if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel) || serverLevel.hasPhysicsEvent) { // SkyHand - Less waste per tick - no event without listener
+             org.bukkit.event.block.BlockPhysicsEvent event = new org.bukkit.event.block.BlockPhysicsEvent(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos), state.skyhand$sharedBlockData(), org.bukkit.craftbukkit.block.CraftBlock.at(level, sourcePos)); // Paper - Add source block to BlockPhysicsEvent // SkyHand - No block data copy per physics event
+             level.getCraftServer().getPluginManager().callEvent(event);
+ 
+             if (event.isCancelled()) {
+                 return;
+             }
++            } // SkyHand - Less waste per tick
+             // CraftBukkit end
+             state.handleNeighborChanged(level, pos, changedBlock, orientation, movedByPiston);
+             // Spigot start

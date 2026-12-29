@@ -494,7 +494,9 @@ public class DivineConfig {
             // SkyHand start - full regionized ticking
             rctPerThreadNeighborUpdates = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.per-thread-neighbor-updates"), rctPerThreadNeighborUpdates,
                 "Each region thread runs its own chain of neighbor (redstone, block shape) updates instead of waiting",
-                "for the chain of another region behind one lock per world.");
+                "for the chain of another region behind one lock per world. Always on with regionized-chunk-ticking.enable:",
+                "a region that waits for a chunk in the middle of a chain would hold that lock.");
+            rctPerThreadNeighborUpdates |= enableRegionizedChunkTicking;
             rctBlockEntities = getBoolean(ConfigCategory.ASYNC.key("regionized-chunk-ticking.block-entities"), rctBlockEntities,
                 "Tick block entities (hoppers, furnaces, spawners...) inside their region, on the region threads,",
                 "once every entity of the world has ticked (vanilla order), instead of one by one on the world thread.");
@@ -1048,6 +1050,7 @@ public class DivineConfig {
         public static boolean updateSuppressionCrashFix = true;
         public static boolean ignoreMovedTooQuicklyWhenLagging = true;
         public static boolean alwaysAllowWeirdMovement = true;
+        public static boolean acceptMissingTickEnd = true; // SkyHand - Accept a missing client tick end
 
         // Miscellaneous fixes
         public static boolean forceMinecraftCommand = false;
@@ -1080,6 +1083,11 @@ public class DivineConfig {
                 "Improves general gameplay experience of the player when the server is lagging, as they won't get lagged back (message 'moved too quickly')");
             alwaysAllowWeirdMovement = getBoolean(ConfigCategory.FIXES.key("gameplay.always-allow-weird-movement"), alwaysAllowWeirdMovement,
                 "Means ignoring messages like 'moved too quickly' and 'moved wrongly'");
+            // SkyHand start - Accept a missing client tick end
+            acceptMissingTickEnd = getBoolean(ConfigCategory.FIXES.key("gameplay.accept-missing-tick-end"), acceptMissingTickEnd,
+                "The game kicks, without a word in the console, a player who sends two positions without telling the end of its tick in between.",
+                "1.21.2 and 1.21.3 clients translated by ViaBackwards do so when they join. The second position ends the tick instead.");
+            // SkyHand end - Accept a missing client tick end
         }
 
         private static void miscFixes() {
