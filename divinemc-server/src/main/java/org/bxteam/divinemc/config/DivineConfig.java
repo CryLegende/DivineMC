@@ -1294,6 +1294,7 @@ public class DivineConfig {
         public static boolean playerProfileResultCachingEnabled = false;
         public static int playerProfileResultCachingTimeout = 1440;
         public static int itemTrackingRange = -1;
+        public static int loadingTimeoutSeconds = 30; // SkyHand - Time for a slow client to finish loading
 
         // Client-paced chunk sending
         public static boolean chunkPacingEnabled = true;
@@ -1403,6 +1404,11 @@ public class DivineConfig {
             itemTrackingRange = getInt(ConfigCategory.NETWORK.key("general.item-tracking-range"), itemTrackingRange,
                 "Distance in blocks up to which dropped items are sent to players. -1 keeps entities.tracking-range.misc of the Paper world config,",
                 "shared with item frames, paintings and experience orbs. A client at 100 % entity distance draws items up to 16 blocks.");
+            // SkyHand start - Time for a slow client to finish loading
+            loadingTimeoutSeconds = Math.max(15, getInt(ConfigCategory.NETWORK.key("general.loading-timeout-seconds"), loadingTimeoutSeconds,
+                "Seconds a client has to answer once everything it needs to enter was sent (registries, tags). The game says 15 and disconnects it with",
+                "\"Timed out\": a slow computer needs more on its first join. Above 30, the read timeout of the server and of the proxy cuts it first."));
+            // SkyHand end - Time for a slow client to finish loading
         }
 
         private static void chunkSendPacing() {
