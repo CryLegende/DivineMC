@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 04:28:56 +0100
+Subject: [PATCH] SkyHand: A renamed player keeps his id
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/CraftOfflinePlayer.java b/src/main/java/org/bukkit/craftbukkit/CraftOfflinePlayer.java
+index de552ee1b59e8dd5b3d7c9ba5c578f28039d5ca5..d3b44db5148590a040c87818688987fa39ab15d1 100644
+--- a/src/main/java/org/bukkit/craftbukkit/CraftOfflinePlayer.java
++++ b/src/main/java/org/bukkit/craftbukkit/CraftOfflinePlayer.java
+@@ -62,6 +62,13 @@ public class CraftOfflinePlayer implements OfflinePlayer, ConfigurationSerializa
+             return player.getName();
+         }
+ 
++        // SkyHand start - A renamed player keeps his id
++        final String current = org.bxteam.divinemc.util.KnownNames.current(this.server.console.services().nameToIdCache(), this.nameAndId.id());
++        if (current != null) {
++            return current;
++        }
++        // SkyHand end - A renamed player keeps his id
++
+         // This might not match lastKnownName but if not it should be more correct
+         if (!this.nameAndId.name().isEmpty()) {
+             return this.nameAndId.name();
+diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
+index 6c16878c898710e976dc16c2a1d8f57c61505663..c33590047062d9f923a14fb4404164c1a0322d8b 100644
+--- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
++++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
+@@ -1935,7 +1935,7 @@ public final class CraftServer implements Server {
+ 
+             if (profile == null) {
+                 // Make an OfflinePlayer using an offline mode UUID since the name has no profile
+-                result = this.getOfflinePlayer(NameAndId.createOffline(name));
++                result = this.getOfflinePlayer(org.bxteam.divinemc.util.KnownNames.offline(this.console.services().nameToIdCache(), name)); // SkyHand - A renamed player keeps his id
+             } else {
+                 // Use the GameProfile even when we get a UUID so we ensure we still have a name
+                 result = this.getOfflinePlayer(profile);
