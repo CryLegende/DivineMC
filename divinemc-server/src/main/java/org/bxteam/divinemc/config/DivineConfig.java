@@ -1304,6 +1304,14 @@ public class DivineConfig {
         public static int chunkPacingMaxWindow = 64;
         public static boolean chunkPacingDebug = false;
 
+        // SkyHand start - steady connections
+        public static boolean leaveOutOversizedPackets = true;
+        public static boolean stallKeepAlive = true;
+        public static boolean blockBreakEffectsEnabled = true;
+        public static int blockBreakEffectsBurst = 24;
+        public static int blockBreakEffectsPerSecond = 80;
+        // SkyHand end - steady connections
+
         // Idle ghosts
         public static boolean idleGhostsEnabled = false;
         public static int idleGhostsIdleSeconds = 60;
@@ -1366,6 +1374,7 @@ public class DivineConfig {
         public static void load() {
             networkSettings();
             chunkSendPacing();
+            steadyConnections(); // SkyHand - steady connections
             idleGhosts();
             invisiblePlayerEquipment();
             movementLevelOfDetail();
@@ -1430,6 +1439,25 @@ public class DivineConfig {
             chunkPacingDebug = getBoolean(ConfigCategory.NETWORK.key("chunk-send-pacing.debug"), chunkPacingDebug,
                 "Logs each paced player's window, chunks in flight and round trip once per second while chunks are in flight.");
         }
+
+        // SkyHand start - steady connections
+        private static void steadyConnections() {
+            leaveOutOversizedPackets = getBoolean(ConfigCategory.NETWORK.key("general.leave-out-oversized-packets"), leaveOutOversizedPackets,
+                "A packet over the size a client accepts (2 MB: a chest or a shelf full of large books) is left out and logged with the",
+                "player's name, instead of disconnecting them every time it is sent. Takes effect at once on /divinemc reload.");
+            stallKeepAlive = getBoolean(ConfigCategory.NETWORK.key("general.stall-keep-alive"), stallKeepAlive,
+                "While the server thread is stuck, the watchdog sends every player an empty message every 8 seconds, which clients ignore.",
+                "Without it the client and the proxy both give up after 30 seconds, even if the server recovers right after.");
+            blockBreakEffectsEnabled = getBoolean(ConfigCategory.NETWORK.key("block-break-effects.enabled"), blockBreakEffectsEnabled,
+                "Caps the \"block broke\" effects (64 particles and a sound each) a player receives when a farm or an explosion breaks",
+                "hundreds of blocks at once, which makes small computers stutter. The blocks and their drops are not affected.",
+                "Effects nearby are kept first. Takes effect at once on /divinemc reload.");
+            blockBreakEffectsBurst = Math.max(2, getInt(ConfigCategory.NETWORK.key("block-break-effects.burst"), blockBreakEffectsBurst,
+                "Effects a player may receive at once."));
+            blockBreakEffectsPerSecond = Math.max(1, getInt(ConfigCategory.NETWORK.key("block-break-effects.per-second"), blockBreakEffectsPerSecond,
+                "Effects a player may receive per second when blocks keep breaking."));
+        }
+        // SkyHand end - steady connections
 
         private static void idleGhosts() {
             idleGhostsEnabled = getBoolean(ConfigCategory.NETWORK.key("idle-ghosts.enabled"), idleGhostsEnabled,

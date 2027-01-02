@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 05:56:21 +0100
+Subject: [PATCH] SkyHand: No book pages in the items others show
+
+
+diff --git a/src/main/java/io/papermc/paper/util/sanitizer/OversizedItemComponentSanitizer.java b/src/main/java/io/papermc/paper/util/sanitizer/OversizedItemComponentSanitizer.java
+index d759ebff8aba433b6e19a9c540d3b0909ec07ae4..d1cddbc92cc86c591a28cd2d02cfed1bb77fc471 100644
+--- a/src/main/java/io/papermc/paper/util/sanitizer/OversizedItemComponentSanitizer.java
++++ b/src/main/java/io/papermc/paper/util/sanitizer/OversizedItemComponentSanitizer.java
+@@ -20,6 +20,8 @@ import net.minecraft.world.item.Items;
+ import net.minecraft.world.item.component.BundleContents;
+ import net.minecraft.world.item.component.ChargedProjectiles;
+ import net.minecraft.world.item.component.ItemContainerContents;
++import net.minecraft.world.item.component.WritableBookContent;
++import net.minecraft.world.item.component.WrittenBookContent;
+ import org.checkerframework.checker.nullness.qual.NonNull;
+ import org.spongepowered.configurate.objectmapping.ConfigSerializable;
+ 
+@@ -32,6 +34,12 @@ public final class OversizedItemComponentSanitizer {
+     public static final Codec<ChargedProjectiles> CHARGED_PROJECTILES = codec(ChargedProjectiles.CODEC, OversizedItemComponentSanitizer::sanitizeChargedProjectiles);
+     public static final StreamCodec<RegistryFriendlyByteBuf, ItemContainerContents> CONTAINER_STREAM = codec(ItemContainerContents.STREAM_CODEC, OversizedItemComponentSanitizer::sanitizeItemContainerContents);
+     public static final Codec<ItemContainerContents> CONTAINER = codec(ItemContainerContents.CODEC, OversizedItemComponentSanitizer::sanitizeItemContainerContents);
++    // DivineMC start - SkyHand: no book pages in the items others show
++    public static final StreamCodec<io.netty.buffer.ByteBuf, WritableBookContent> WRITABLE_BOOK_STREAM = codec(WritableBookContent.STREAM_CODEC, OversizedItemComponentSanitizer::sanitizeWritableBook);
++    public static final Codec<WritableBookContent> WRITABLE_BOOK = codec(WritableBookContent.CODEC, OversizedItemComponentSanitizer::sanitizeWritableBook);
++    public static final StreamCodec<RegistryFriendlyByteBuf, WrittenBookContent> WRITTEN_BOOK_STREAM = codec(WrittenBookContent.STREAM_CODEC, OversizedItemComponentSanitizer::sanitizeWrittenBook);
++    public static final Codec<WrittenBookContent> WRITTEN_BOOK = codec(WrittenBookContent.CODEC, OversizedItemComponentSanitizer::sanitizeWrittenBook);
++    // DivineMC end - SkyHand: no book pages in the items others show
+     public static final Codec<BundleContents> BUNDLE_CONTENTS = new BundleContentsCodec();
+     static class BundleContentsCodec implements Codec<BundleContents>, ObfuscationDependantCodec {
+ 
+@@ -100,6 +108,23 @@ public final class OversizedItemComponentSanitizer {
+         return ItemContainerContents.EMPTY;
+     }
+ 
++    // DivineMC start - SkyHand: no book pages in the items others show
++    // The pages of a held, framed, dropped or shelved book are never drawn, and weigh up to 100 KB per book.
++    private static WritableBookContent sanitizeWritableBook(final WritableBookContent book) {
++        if (book.pages().isEmpty() || GlobalConfiguration.get().unsupportedSettings.oversizedItemComponentSanitizer.dontSanitize().contains(DataComponents.WRITABLE_BOOK_CONTENT)) {
++            return book;
++        }
++        return WritableBookContent.EMPTY;
++    }
++
++    private static WrittenBookContent sanitizeWrittenBook(final WrittenBookContent book) {
++        if (book.pages().isEmpty() || GlobalConfiguration.get().unsupportedSettings.oversizedItemComponentSanitizer.dontSanitize().contains(DataComponents.WRITTEN_BOOK_CONTENT)) {
++            return book;
++        }
++        return new WrittenBookContent(book.title(), book.author(), book.generation(), List.of(), book.resolved());
++    }
++    // DivineMC end - SkyHand: no book pages in the items others show
++
+     // Although bundles no longer change their size based on fullness, fullness is exposed in item models.
+     private static BundleContents sanitizeBundleContents(final BundleContents contents) {
+         if (contents.isEmpty()) {

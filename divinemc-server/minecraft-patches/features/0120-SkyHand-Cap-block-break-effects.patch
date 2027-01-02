@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 05:56:20 +0100
+Subject: [PATCH] SkyHand: Cap block break effects
+
+
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 1ae764df6e15d3b91640aca55cb9a3029e40090f..27409e043509ff4c7d9e4dc0d6e54b67443382f5 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -72,6 +72,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     // Paper end - retain certain values
+     public final GameProfile profile; // DivineMC - Leaves Protocol Core
+     public final org.bxteam.divinemc.util.ActionBarCourtesy.State skyhand$actionBar = new org.bxteam.divinemc.util.ActionBarCourtesy.State(); // DivineMC - SkyHand: action bar courtesy
++    public final org.bxteam.divinemc.util.BlockBreakEffects.Budget skyhand$blockBreakEffects = new org.bxteam.divinemc.util.BlockBreakEffects.Budget(); // DivineMC - SkyHand: cap block break effects
+ 
+     public ServerCommonPacketListenerImpl(final MinecraftServer server, final Connection connection, final CommonListenerCookie cookie) {
+         this.server = server;
+@@ -449,6 +450,14 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+             return;
+         }
+         // DivineMC end - SkyHand: action bar courtesy
++        // DivineMC start - SkyHand: cap block break effects
++        if (org.bxteam.divinemc.config.DivineConfig.NetworkCategory.blockBreakEffectsEnabled
++            && packet instanceof net.minecraft.network.protocol.game.ClientboundLevelEventPacket
++            && this instanceof ServerGamePacketListenerImpl viewer
++            && !org.bxteam.divinemc.util.BlockBreakEffects.allow(this.skyhand$blockBreakEffects, packet, viewer.player.position())) {
++            return;
++        }
++        // DivineMC end - SkyHand: cap block break effects
+         if (packet.isTerminal()) {
+             this.close();
+         }

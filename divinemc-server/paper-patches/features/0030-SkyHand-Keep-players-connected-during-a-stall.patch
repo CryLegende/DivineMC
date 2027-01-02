@@ -1,0 +1,18 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 05:56:20 +0100
+Subject: [PATCH] SkyHand: Keep players connected during a stall
+
+
+diff --git a/src/main/java/org/spigotmc/WatchdogThread.java b/src/main/java/org/spigotmc/WatchdogThread.java
+index f86f579422e6a3ef68080e63c8fc2fb96cc2a035..68120505a1e871db37f5b0cb1ae86c00af5c177a 100644
+--- a/src/main/java/org/spigotmc/WatchdogThread.java
++++ b/src/main/java/org/spigotmc/WatchdogThread.java
+@@ -63,6 +63,7 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
+             Logger logger = Bukkit.getServer().getLogger();
+             long currentTime = WatchdogThread.monotonicMillis();
+             MinecraftServer server = MinecraftServer.getServer();
++            org.bxteam.divinemc.util.StallKeepAlive.check(server, WatchdogThread.hasStarted ? this.lastTick : 0L, currentTime); // DivineMC - SkyHand: keep players connected during a stall
+             if (this.lastTick != 0 && this.timeoutTime > 0 && WatchdogThread.hasStarted && (!server.isRunning() || (currentTime > this.lastTick + this.earlyWarningEvery && !DISABLE_WATCHDOG))) { // Paper - add property to disable
+                 boolean isLongTimeout = currentTime > this.lastTick + this.timeoutTime || (!server.isRunning() && !server.hasStopped() && currentTime > this.lastTick + 1000);
+                 // Don't spam early warning dumps

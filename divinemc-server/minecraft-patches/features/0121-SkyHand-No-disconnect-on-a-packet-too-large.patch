@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 05:56:20 +0100
+Subject: [PATCH] SkyHand: No disconnect on a packet too large
+
+
+diff --git a/net/minecraft/core/component/DataComponents.java b/net/minecraft/core/component/DataComponents.java
+index fdc2247a749b78e0b743b49e96bd133d37cdb9b0..e6ebc8144ed11195d39e54e03c0e6afc6ac3496c 100644
+--- a/net/minecraft/core/component/DataComponents.java
++++ b/net/minecraft/core/component/DataComponents.java
+@@ -264,10 +264,10 @@ public class DataComponents {
+         "suspicious_stew_effects", b -> b.persistent(SuspiciousStewEffects.CODEC).networkSynchronized(SuspiciousStewEffects.STREAM_CODEC).cacheEncoding()
+     );
+     public static final DataComponentType<WritableBookContent> WRITABLE_BOOK_CONTENT = register(
+-        "writable_book_content", b -> b.persistent(WritableBookContent.CODEC).networkSynchronized(WritableBookContent.STREAM_CODEC).cacheEncoding()
++        "writable_book_content", b -> b.persistent(io.papermc.paper.util.sanitizer.OversizedItemComponentSanitizer.WRITABLE_BOOK).networkSynchronized(io.papermc.paper.util.sanitizer.OversizedItemComponentSanitizer.WRITABLE_BOOK_STREAM).cacheEncoding() // DivineMC - SkyHand: no book pages in the items others show
+     );
+     public static final DataComponentType<WrittenBookContent> WRITTEN_BOOK_CONTENT = register(
+-        "written_book_content", b -> b.persistent(WrittenBookContent.CODEC).networkSynchronized(WrittenBookContent.STREAM_CODEC).cacheEncoding()
++        "written_book_content", b -> b.persistent(io.papermc.paper.util.sanitizer.OversizedItemComponentSanitizer.WRITTEN_BOOK).networkSynchronized(io.papermc.paper.util.sanitizer.OversizedItemComponentSanitizer.WRITTEN_BOOK_STREAM).cacheEncoding() // DivineMC - SkyHand: no book pages in the items others show
+     );
+     public static final DataComponentType<ArmorTrim> TRIM = register(
+         "trim", b -> b.persistent(ArmorTrim.CODEC).networkSynchronized(ArmorTrim.STREAM_CODEC).cacheEncoding()
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 9b5b3a922c9210c4fedd7b7b6f0d656033ea39b2..bf74e40abecd0466950d8b7c696f913afae62e4a 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -166,6 +166,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+                 Connection.LOGGER.debug("Skipping packet due to errors", cause.getCause());
+                 ProtocolSwapHandler.handleOutboundTerminalPacket(ctx, packet);
+                 return;
++            // DivineMC start - SkyHand: no disconnect on a packet too large
++            } else if (!packet.isTerminal() && org.bxteam.divinemc.util.OversizedPackets.leaveOut(this, packet.getClass().getSimpleName(), packetTooLargeException.packetLength)) {
++                return;
++            // DivineMC end - SkyHand: no disconnect on a packet too large
+             } else {
+                 cause = cause.getCause();
+             }
+diff --git a/net/minecraft/network/PacketEncoder.java b/net/minecraft/network/PacketEncoder.java
+index 27316db9eb78660c6f54e1d1ea4dc7d584c7bb55..ca2d7164d9784917ae795c10858419c35e5bd315 100644
+--- a/net/minecraft/network/PacketEncoder.java
++++ b/net/minecraft/network/PacketEncoder.java
+@@ -48,7 +48,7 @@ public class PacketEncoder<T extends PacketListener> extends MessageToByteEncode
+         } finally {
+             // Paper start - Handle large packets disconnecting client
+             int packetLength = output.readableBytes();
+-            if (packetLength > MAX_PACKET_SIZE || (packetLength > MAX_FINAL_PACKET_SIZE && packet.hasLargePacketFallback())) {
++            if (packetLength > MAX_PACKET_SIZE || (packetLength > MAX_FINAL_PACKET_SIZE && (packet.hasLargePacketFallback() || ctx.pipeline().get(HandlerNames.COMPRESS) == null))) { // DivineMC - SkyHand: no disconnect on a packet too large
+                 throw new PacketTooLargeException(packet, packetLength);
+             }
+             // Paper end - Handle large packets disconnecting client
+@@ -64,10 +64,12 @@ public class PacketEncoder<T extends PacketListener> extends MessageToByteEncode
+ 
+     public static class PacketTooLargeException extends RuntimeException {
+         private final Packet<?> packet;
++        public final int packetLength; // DivineMC - SkyHand: no disconnect on a packet too large
+ 
+         PacketTooLargeException(Packet<?> packet, int packetLength) {
+             super("PacketTooLarge - " + packet.getClass().getSimpleName() + " is " + packetLength + ". Max is " + MAX_PACKET_SIZE);
+             this.packet = packet;
++            this.packetLength = packetLength; // DivineMC - SkyHand: no disconnect on a packet too large
+         }
+ 
+         public Packet<?> getPacket() {
+diff --git a/net/minecraft/network/Varint21LengthFieldPrepender.java b/net/minecraft/network/Varint21LengthFieldPrepender.java
+index a3f3684a6f00cd0238c5f6122d449814700eab60..80e14c03a3f7a6ce0bc9062694529fc5e0e555a5 100644
+--- a/net/minecraft/network/Varint21LengthFieldPrepender.java
++++ b/net/minecraft/network/Varint21LengthFieldPrepender.java
+@@ -15,6 +15,11 @@ public class Varint21LengthFieldPrepender extends MessageToByteEncoder<ByteBuf>
+         int bodyLength = msg.readableBytes();
+         int headerLength = VarInt.getByteSize(bodyLength);
+         if (headerLength > 3) {
++            // DivineMC start - SkyHand: no disconnect on a packet too large
++            if (org.bxteam.divinemc.util.OversizedPackets.leaveOut(ctx.pipeline().get(Connection.class), "already encoded (compressed, or sent by a plugin)", bodyLength)) {
++                return;
++            }
++            // DivineMC end - SkyHand: no disconnect on a packet too large
+             throw new EncoderException("Packet too large: size " + bodyLength + " is over 8");
+         }
+ 
+diff --git a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+index 31dc229ed0d4c96f0fae4205e4c3d7ed63a4a745..94b86b76bf356c443b06359db6b6733c2c0723d3 100644
+--- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
++++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+@@ -103,6 +103,18 @@ public class ClientboundLevelChunkPacketData {
+         this.blockEntitiesData = blockEntitiesData;
+     }
+ 
++    // DivineMC start - SkyHand: no disconnect on a packet too large
++    boolean hasBlockEntityTags() {
++        return this.blockEntitiesData.stream().anyMatch(data -> data.tag().isPresent());
++    }
++
++    /** Every block entity stays listed, empty: without it, the client does not draw a chest. */
++    ClientboundLevelChunkPacketData withoutBlockEntityTags() {
++        return new ClientboundLevelChunkPacketData(this.heightmaps, this.buffer, this.blockEntitiesData.stream()
++            .map(data -> new ClientboundLevelChunkPacketData.BlockEntityInfo(data.packedXZ(), data.y(), data.type(), Optional.empty())).toList());
++    }
++    // DivineMC end - SkyHand: no disconnect on a packet too large
++
+     // DivineMC start - Async Chunk Sending
+     private LevelChunkSection @Nullable [] sectionSnapshot;
+ 
+diff --git a/net/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket.java b/net/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket.java
+index 359be7cb98c59c6df25b8c38a3e6e294624af73f..80dd783ad12ec3fb05a166e1e165ee910cdefcc1 100644
+--- a/net/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket.java
++++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkWithLightPacket.java
+@@ -102,6 +102,32 @@ public record ClientboundLevelChunkWithLightPacket(int x, int z, ClientboundLeve
+         listener.handleLevelChunkWithLight(this);
+     }
+ 
++    // DivineMC start - SkyHand: no disconnect on a packet too large
++    @Override
++    public boolean hasLargePacketFallback() {
++        return true;
++    }
++
++    /**
++     * Blocks and light first, then the content of each block (sign, shelf, head) in a packet of its own.
++     * Written straight to the channel, where this packet was: through the queue, newer block changes would reach the client first.
++     */
++    @Override
++    public boolean packetTooLarge(final net.minecraft.network.Connection manager) {
++        if (!this.chunkData.hasBlockEntityTags()) {
++            return false;
++        }
++        final io.netty.channel.Channel channel = manager.channel;
++        channel.write(new ClientboundLevelChunkWithLightPacket(this.x, this.z, this.chunkData.withoutBlockEntityTags(), this.lightData), channel.voidPromise());
++        this.chunkData.forEachBlockEntityTag(this.x, this.z, (pos, type, tag) -> {
++            if (tag != null) {
++                channel.write(new ClientboundBlockEntityDataPacket(pos.immutable(), type, tag), channel.voidPromise());
++            }
++        });
++        return true;
++    }
++    // DivineMC end - SkyHand: no disconnect on a packet too large
++
+     // Paper start - Handle oversized block entities in chunks
+     @Override
+     public java.util.List<Packet<?>> getExtraPackets() {
