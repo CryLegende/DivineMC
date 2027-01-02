@@ -209,13 +209,10 @@ public final class PluginCommandTree {
             owner -> owner == plugin);
     }
 
-    /** Rebuilds /help and sends every player the command tree again. */
+    /** Has /help rebuilt the next time it is read, and sends every player the command tree again. */
     public static void refresh() {
         final CraftServer server = (CraftServer) Bukkit.getServer();
-        final SimpleHelpMap help = (SimpleHelpMap) server.getHelpMap();
-        help.clear();
-        help.initializeGeneralTopics();
-        help.initializeCommands();
+        ((SimpleHelpMap) server.getHelpMap()).skyhand$markStale();
         server.syncCommands();
     }
 }

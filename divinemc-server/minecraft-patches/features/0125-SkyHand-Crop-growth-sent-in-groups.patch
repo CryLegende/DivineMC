@@ -1,0 +1,235 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 07:30:35 +0100
+Subject: [PATCH] SkyHand: Crop growth sent in groups
+
+
+diff --git a/net/minecraft/server/level/ChunkHolder.java b/net/minecraft/server/level/ChunkHolder.java
+index 75d7807f24da6fc7ec98c0a9ef5beb6ed8e9af70..530831d16d665c860ac913e51507297d30050d8b 100644
+--- a/net/minecraft/server/level/ChunkHolder.java
++++ b/net/minecraft/server/level/ChunkHolder.java
+@@ -79,6 +79,67 @@ public class ChunkHolder extends GenerationChunkHolder implements ca.spottedleaf
+     }
+     // SkyHand end - Fewer updates of far chunks
+ 
++    // SkyHand start - Crop growth sent in groups
++    // The client rebuilds the whole mesh of a section for each block that changes in it. In a field something grows several
++    // times per second in each of them: the new looks of a chunk leave together, at most growth-updates.interval ticks late.
++    private @Nullable ShortSet @Nullable [] skyhand$grown;
++    private int skyhand$grownSince;
++
++    /** @return whether growth starts waiting in this chunk */
++    final boolean skyhand$blockGrown(final BlockPos pos) {
++        final int sectionIndex = this.levelHeightAccessor.getSectionIndex(pos.getY());
++        if (sectionIndex < 0 || sectionIndex >= this.changedBlocksPerSection.length || this.playersSentChunkTo.size() == 0 || this.getChunkToSend() == null) {
++            return false;
++        }
++        final boolean first = this.skyhand$grown == null;
++        if (first) {
++            this.skyhand$grown = new ShortSet[this.changedBlocksPerSection.length];
++            this.skyhand$grownSince = net.minecraft.server.MinecraftServer.currentTick;
++        }
++        ShortSet grown = this.skyhand$grown[sectionIndex];
++        if (grown == null) {
++            this.skyhand$grown[sectionIndex] = grown = new ShortOpenHashSet();
++        }
++        grown.add(SectionPos.sectionRelativePos(pos));
++        return first;
++    }
++
++    final boolean skyhand$isGrowthDue(final int now) {
++        return now - this.skyhand$grownSince >= org.bxteam.divinemc.config.DivineConfig.NetworkCategory.growthUpdatesInterval;
++    }
++
++    /** @return whether the chunk now has changes to broadcast */
++    final boolean skyhand$addGrowthToChanges() {
++        final @Nullable ShortSet[] grown = this.skyhand$grown;
++        this.skyhand$grown = null;
++        if (grown == null) {
++            return false;
++        }
++        for (int i = 0; i < grown.length; i++) {
++            if (grown[i] == null) {
++                continue;
++            }
++            if (this.changedBlocksPerSection[i] == null) {
++                this.changedBlocksPerSection[i] = grown[i];
++            } else {
++                this.changedBlocksPerSection[i].addAll(grown[i]);
++            }
++            this.hasChangedSections = true;
++        }
++        return this.hasChangedSections;
++    }
++
++    /** A section about to be rebuilt for something else takes its growth along. */
++    private void skyhand$addGrowthToChangedSections() {
++        for (int i = 0; i < this.changedBlocksPerSection.length; i++) {
++            if (this.changedBlocksPerSection[i] != null && this.skyhand$grown[i] != null) {
++                this.changedBlocksPerSection[i].addAll(this.skyhand$grown[i]);
++                this.skyhand$grown[i] = null;
++            }
++        }
++    }
++    // SkyHand end - Crop growth sent in groups
++
+     @Override
+     public final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder moonrise$getRealChunkHolder() {
+         return this.newChunkHolder;
+@@ -301,6 +362,7 @@ public class ChunkHolder extends GenerationChunkHolder implements ca.spottedleaf
+     public void broadcastChanges(final LevelChunk chunk) {
+         if (this.hasChangesToBroadcast()) {
+             Level level = chunk.getLevel();
++            if (this.hasChangedSections && this.skyhand$grown != null) this.skyhand$addGrowthToChangedSections(); // SkyHand - Crop growth sent in groups
+             final boolean skyhand$byDistance = this.skyhand$splitByDistance((ServerLevel) level); // SkyHand - Fewer updates of far chunks
+             if (!this.skyChangedLightSectionFilter.isEmpty() || !this.blockChangedLightSectionFilter.isEmpty()) {
+                 List<ServerPlayer> borderPlayers = skyhand$byDistance ? this.skyhand$farUpdates.lightPlayers() : this.moonrise$getPlayers(true); // Paper - rewrite chunk system // SkyHand - Fewer updates of far chunks
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 74e6bdbfcc2aba1215a5488c2f7f1f82c3e619d6..57a8d93388ec9760f2c0f931b1e5dae9badefae3 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -111,6 +111,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         // SkyHand start - Fewer updates of far chunks
+         synchronized (this.chunkHoldersToBroadcast) {
+             this.skyhand$farUpdates.remove(chunkHolder.vanillaChunkHolder);
++            this.skyhand$grown.remove(chunkHolder.vanillaChunkHolder); // SkyHand - Crop growth sent in groups
+         }
+         // SkyHand end - Fewer updates of far chunks
+     }
+@@ -124,6 +125,20 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     }
+     // SkyHand end - Fewer updates of far chunks
+ 
++    // SkyHand start - Crop growth sent in groups
++    private final it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet<ChunkHolder> skyhand$grown = new it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet<>(); // guarded by chunkHoldersToBroadcast
++
++    /** A crop grew: nobody did anything to it, so its new look may wait for the other crops of the chunk. */
++    void skyhand$blockGrown(final BlockPos pos) {
++        final ChunkHolder chunk = this.getVisibleChunkIfPresent(ChunkPos.pack(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ())));
++        if (chunk != null && chunk.skyhand$blockGrown(pos)) {
++            synchronized (this.chunkHoldersToBroadcast) {
++                this.skyhand$grown.add(chunk);
++            }
++        }
++    }
++    // SkyHand end - Crop growth sent in groups
++
+     public final java.util.concurrent.atomic.AtomicInteger blockedRegionWorkers = new java.util.concurrent.atomic.AtomicInteger(); // SkyHand - Region workers wait for the level's thread (DivineMC 0dfff2d)
+ 
+     private ChunkAccess syncLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus) {
+@@ -613,6 +628,20 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+         // DivineMC start - Regionized Chunk Ticking
+         synchronized (chunkHoldersToBroadcast) {
++            // SkyHand start - Crop growth sent in groups
++            if (!this.skyhand$grown.isEmpty()) {
++                final int now = net.minecraft.server.MinecraftServer.currentTick;
++                this.skyhand$grown.removeIf(chunkHolder -> {
++                    if (!chunkHolder.skyhand$isGrowthDue(now) || chunkHolder.getChunkToSend() == null) { // not sendable right now: its changes would stay marked as leaving
++                        return false;
++                    }
++                    if (chunkHolder.skyhand$addGrowthToChanges()) {
++                        this.chunkHoldersToBroadcast.add(chunkHolder);
++                    }
++                    return true;
++                });
++            }
++            // SkyHand end - Crop growth sent in groups
+             for (ChunkHolder chunkHolder : this.chunkHoldersToBroadcast) {
+                 LevelChunk chunk = chunkHolder.getChunkToSend(); // Paper - rewrite chunk system
+                 if (chunk != null) {
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index a33487ad6c9c8e6e9caf669af0dc33e0e0962d41..82a0d440e23e34ee01fc77f37cd6ad23649137c4 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2116,6 +2116,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         }
+ 
+         if (!org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.hiddenBlockUpdatesEnabled || !this.hideBlockUpdate(pos, old, current)) { // SkyHand - Skip block updates players cannot see
++        // SkyHand start - Crop growth sent in groups
++        // Not what the growth itself moved around it, such as a cactus breaking next to it
++        if ((updateFlags & net.minecraft.world.level.block.Block.SKYHAND_GROWTH) != 0 && org.bxteam.divinemc.config.DivineConfig.NetworkCategory.growthUpdatesInterval > 1
++            && (old.getBlock() == current.getBlock() || current.is(Blocks.SUGAR_CANE))) {
++            this.getChunkSource().skyhand$blockGrown(pos);
++        } else
++        // SkyHand end - Crop growth sent in groups
+         this.getChunkSource().blockChanged(pos);
+         } // SkyHand - Skip block updates players cannot see
+         this.pathTypesByPosCache.invalidate(pos);
+diff --git a/net/minecraft/world/level/block/Block.java b/net/minecraft/world/level/block/Block.java
+index 05fbdd5b16144eae6385d32b867e7852548fba86..db158dc102ad189c1f8d8528506630a07fb6454a 100644
+--- a/net/minecraft/world/level/block/Block.java
++++ b/net/minecraft/world/level/block/Block.java
+@@ -106,6 +106,7 @@ public class Block extends BlockBehaviour implements ItemLike {
+     public static final int UPDATE_SKIP_SHAPE_UPDATE_ON_WIRE = 128; // Paper - diff on change - all listed in UpdateFlags annotation
+     public static final int UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS = 256; // Paper - diff on change - all listed in UpdateFlags annotation
+     public static final int UPDATE_SKIP_ON_PLACE = 512; // Paper - diff on change - all listed in UpdateFlags annotation
++    public static final int SKYHAND_GROWTH = 1 << 20; // SkyHand - Crop growth sent in groups
+     public static final int UPDATE_SKIP_POI = 4096; // Paper - temporary flag until ItemStack cleanup is merged
+     // Paper end - diff on change - all listed in UpdateFlags annotation
+     public static final @Block.UpdateFlags int UPDATE_NONE = UPDATE_INVISIBLE | UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS; // Paper - help unpick a bit
+diff --git a/net/minecraft/world/level/block/CropBlock.java b/net/minecraft/world/level/block/CropBlock.java
+index 0468639d6589e21d38e1add9f703c57623ac5226..e7e8d045e9d087bc45c7aa016cffdee95bbaf66d 100644
+--- a/net/minecraft/world/level/block/CropBlock.java
++++ b/net/minecraft/world/level/block/CropBlock.java
+@@ -92,7 +92,7 @@ public class CropBlock extends VegetationBlock implements BonemealableBlock {
+ 
+                 if (random.nextFloat() < (modifier / (100.0F * (Math.floor((25.0F / growthSpeed) + 1))))) { // Spigot - SPIGOT-7159: Better modifier resolution
+                     // Spigot end
+-                    org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, this.getStateForAge(age + 1), Block.UPDATE_CLIENTS); // CraftBukkit
++                    org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, this.getStateForAge(age + 1), Block.UPDATE_CLIENTS | Block.SKYHAND_GROWTH); // CraftBukkit // SkyHand - Crop growth sent in groups
+                 }
+             }
+         }
+diff --git a/net/minecraft/world/level/block/NetherWartBlock.java b/net/minecraft/world/level/block/NetherWartBlock.java
+index e2b39d386bcf200c83b82ab087a98713070937d9..d0492429c6248d4fa1a01b068a2be93b67097487 100644
+--- a/net/minecraft/world/level/block/NetherWartBlock.java
++++ b/net/minecraft/world/level/block/NetherWartBlock.java
+@@ -46,7 +46,7 @@ public class NetherWartBlock extends VegetationBlock implements BonemealableBloc
+         int age = state.getValue(AGE);
+         if (age < 3 && random.nextFloat() < (level.paperConfig().growthModifiers.netherWart / (100.0F * 10))) { // Spigot - SPIGOT-7159: Better modifier resolution
+             state = state.setValue(AGE, age + 1);
+-            org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, state, Block.UPDATE_CLIENTS); // CraftBukkit
++            org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, state, Block.UPDATE_CLIENTS | Block.SKYHAND_GROWTH); // CraftBukkit // SkyHand - Crop growth sent in groups
+         }
+     }
+ 
+diff --git a/net/minecraft/world/level/block/StemBlock.java b/net/minecraft/world/level/block/StemBlock.java
+index 21be426315dfbd7cd1c682d8fa1a9408072a46ee..999b36c6130ac4f6a9b9a10ecca4518ccc7584d1 100644
+--- a/net/minecraft/world/level/block/StemBlock.java
++++ b/net/minecraft/world/level/block/StemBlock.java
+@@ -69,7 +69,7 @@ public class StemBlock extends VegetationBlock implements BonemealableBlock {
+                 int age = state.getValue(AGE);
+                 if (age < 7) {
+                     state = state.setValue(AGE, age + 1);
+-                    org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, state, Block.UPDATE_CLIENTS); // CraftBukkit
++                    org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, state, Block.UPDATE_CLIENTS | Block.SKYHAND_GROWTH); // CraftBukkit // SkyHand - Crop growth sent in groups
+                 } else {
+                     Direction direction = Direction.Plane.HORIZONTAL.getRandomDirection(random);
+                     BlockPos relative = pos.relative(direction);
+diff --git a/net/minecraft/world/level/block/SugarCaneBlock.java b/net/minecraft/world/level/block/SugarCaneBlock.java
+index a38a2cb649b4b9747ed31fb67fecfe17e581ac2c..af135c676c4e1c59d1fa9f92726f35800f0ae928 100644
+--- a/net/minecraft/world/level/block/SugarCaneBlock.java
++++ b/net/minecraft/world/level/block/SugarCaneBlock.java
+@@ -52,7 +52,7 @@ public class SugarCaneBlock extends Block implements BonemealableBlock { // Purp
+                 int age = state.getValue(AGE);
+                 int modifier = level.paperConfig().growthModifiers.cane; // Spigot - SPIGOT-7159: Better modifier resolution
+                 if (age >= 15 || (modifier != 100 && random.nextFloat() < (modifier / (100.0F * 16)))) { // Spigot - SPIGOT-7159: Better modifier resolution
+-                    org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos.above(), this.defaultBlockState(), Block.UPDATE_ALL); // CraftBukkit
++                    org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos.above(), this.defaultBlockState(), Block.UPDATE_ALL | Block.SKYHAND_GROWTH); // CraftBukkit // SkyHand - Crop growth sent in groups
+                     level.setBlock(pos, state.setValue(AGE, 0), Block.UPDATE_NONE);
+                 } else if (modifier == 100 || random.nextFloat() < (modifier / (100.0F * 16))) { // Spigot - SPIGOT-7159: Better modifier resolution
+                     level.setBlock(pos, state.setValue(AGE, age + 1), Block.UPDATE_NONE);
+diff --git a/net/minecraft/world/level/block/SweetBerryBushBlock.java b/net/minecraft/world/level/block/SweetBerryBushBlock.java
+index 301c8774261cd464261560aa539bc05bd945b6e1..68fc96cb7cd671f894aa478f0153f49884032bba 100644
+--- a/net/minecraft/world/level/block/SweetBerryBushBlock.java
++++ b/net/minecraft/world/level/block/SweetBerryBushBlock.java
+@@ -66,7 +66,7 @@ public class SweetBerryBushBlock extends VegetationBlock implements Bonemealable
+         int age = state.getValue(AGE);
+         if (age < 3 && random.nextFloat() < (level.paperConfig().growthModifiers.sweetBerry / (100.0F * 5)) && level.getRawBrightness(pos.above(), 0) >= 9) { // Spigot - SPIGOT-7159: Better modifier resolution
+             BlockState newState = state.setValue(AGE, age + 1);
+-            if (!org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, newState, Block.UPDATE_CLIENTS)) return; // CraftBukkit
++            if (!org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, newState, Block.UPDATE_CLIENTS | Block.SKYHAND_GROWTH)) return; // CraftBukkit // SkyHand - Crop growth sent in groups
+             level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(newState));
+         }
+     }

@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 07:06:13 +0100
+Subject: [PATCH] SkyHand: Plugin reloads off the main thread
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/help/SimpleHelpMap.java b/src/main/java/org/bukkit/craftbukkit/help/SimpleHelpMap.java
+index 70b45a7d41f4bafac3b9738129d74af30e36b2a8..e36583e63b9dece81801e77a68e26f81780166aa 100644
+--- a/src/main/java/org/bukkit/craftbukkit/help/SimpleHelpMap.java
++++ b/src/main/java/org/bukkit/craftbukkit/help/SimpleHelpMap.java
+@@ -54,8 +54,28 @@ public class SimpleHelpMap implements HelpMap {
+         this.registerHelpTopicFactory(MultipleCommandAlias.class, new MultipleCommandAliasHelpTopicFactory());
+     }
+ 
++    // SkyHand start - Help rebuilt when someone reads it
++    private boolean skyhand$stale;
++
++    /** The commands changed: listing and sorting them all took 100 ms of the main thread at every plugin reload. */
++    public synchronized void skyhand$markStale() {
++        this.helpTopics.clear(); // they hold the commands, and so the classes, of the plugin that left
++        this.skyhand$stale = true;
++    }
++
++    private void skyhand$refresh() {
++        if (this.skyhand$stale) {
++            this.skyhand$stale = false;
++            this.clear();
++            this.initializeGeneralTopics();
++            this.initializeCommands();
++        }
++    }
++    // SkyHand end - Help rebuilt when someone reads it
++
+     @Override
+     public synchronized HelpTopic getHelpTopic(String topicName) {
++        this.skyhand$refresh(); // SkyHand - Help rebuilt when someone reads it
+         if (topicName.isEmpty()) {
+             return this.defaultTopic;
+         }
+@@ -68,12 +88,14 @@ public class SimpleHelpMap implements HelpMap {
+     }
+ 
+     @Override
+-    public Collection<HelpTopic> getHelpTopics() {
++    public synchronized Collection<HelpTopic> getHelpTopics() { // SkyHand - Help rebuilt when someone reads it
++        this.skyhand$refresh(); // SkyHand - Help rebuilt when someone reads it
+         return this.helpTopics.values();
+     }
+ 
+     @Override
+     public synchronized void addTopic(HelpTopic topic) {
++        this.skyhand$refresh(); // SkyHand - Help rebuilt when someone reads it
+         // Existing topics take priority
+         if (!this.helpTopics.containsKey(topic.getName())) {
+             this.helpTopics.put(topic.getName(), topic);
+@@ -82,6 +104,7 @@ public class SimpleHelpMap implements HelpMap {
+ 
+     @Override
+     public synchronized void clear() {
++        this.skyhand$stale = false; // SkyHand - Help rebuilt when someone reads it
+         this.helpTopics.clear();
+     }
+ 
+diff --git a/src/main/java/org/bukkit/craftbukkit/inventory/RecipeIterator.java b/src/main/java/org/bukkit/craftbukkit/inventory/RecipeIterator.java
+index b7b342f77eb3b296e459dafd72f5f0214e244174..2afaaed521589d50cb8e595dac6c207319405b1e 100644
+--- a/src/main/java/org/bukkit/craftbukkit/inventory/RecipeIterator.java
++++ b/src/main/java/org/bukkit/craftbukkit/inventory/RecipeIterator.java
+@@ -31,6 +31,6 @@ public class RecipeIterator implements Iterator<Recipe> {
+         MinecraftServer.getServer().getRecipeManager().recipes.byKey.remove(this.currentRecipe.id());
+         this.recipes.remove();
+         MinecraftServer.getServer().getRecipeManager().finalizeRecipeLoading();
+-        MinecraftServer.getServer().getPlayerList().reloadRecipes();
++        // SkyHand - Plugin reloads off the main thread - the line above sends them, once per tick
+     }
+ }
+diff --git a/src/main/java/org/bukkit/craftbukkit/util/ApiVersion.java b/src/main/java/org/bukkit/craftbukkit/util/ApiVersion.java
+index 1159bca126426a2750612636654190ba8e3175fe..e9a6d106cb9ae6de2846679acc100995776d93b0 100644
+--- a/src/main/java/org/bukkit/craftbukkit/util/ApiVersion.java
++++ b/src/main/java/org/bukkit/craftbukkit/util/ApiVersion.java
+@@ -18,7 +18,7 @@ public final class ApiVersion implements Comparable<ApiVersion>, Serializable {
+     private static final Map<String, ApiVersion> versions;
+ 
+     static {
+-        versions = new HashMap<>();
++        versions = new java.util.concurrent.ConcurrentHashMap<>(); // SkyHand - Plugin reloads off the main thread
+         CURRENT = getOrCreateVersion(Versioning.getCurrentApiVersion());
+         FLATTENING = getOrCreateVersion("1.13");
+         FIELD_NAME_PARITY = getOrCreateVersion("1.20.5");
+diff --git a/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java b/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java
+index 2c6137746c3bb545967c73de9311eb7d9cb80d10..f811124e5722cb63fa6a1508929a5aa61f5c1a44 100644
+--- a/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java
++++ b/src/main/java/org/bukkit/craftbukkit/util/CraftMagicNumbers.java
+@@ -403,6 +403,12 @@ public final class CraftMagicNumbers implements UnsafeValues {
+             return clazz;
+         }
+         // Paper end
++        // SkyHand start - Plugin classes converted off the main thread
++        final byte[] prepared = org.bxteam.divinemc.plugin.PreparedClasses.take(pdf, path, clazz);
++        if (prepared != null) {
++            return prepared;
++        }
++        // SkyHand end - Plugin classes converted off the main thread
+         try {
+             clazz = this.commodore.convert(clazz, pdf.getName(), ApiVersion.getOrCreateVersion(pdf.getAPIVersion()), ((CraftServer) Bukkit.getServer()).activeCompatibilities);
+         } catch (Exception ex) {

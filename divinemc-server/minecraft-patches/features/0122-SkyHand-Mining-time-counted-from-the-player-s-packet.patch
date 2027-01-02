@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 07:06:12 +0100
+Subject: [PATCH] SkyHand: Mining time counted from the player's packets
+
+
+diff --git a/net/minecraft/network/protocol/game/ServerboundPlayerActionPacket.java b/net/minecraft/network/protocol/game/ServerboundPlayerActionPacket.java
+index 8d61b977dad91f121d7f4f80c059efde279084cb..3920d7c3e23dd3e93c1eb9533dfe155b36fd5549 100644
+--- a/net/minecraft/network/protocol/game/ServerboundPlayerActionPacket.java
++++ b/net/minecraft/network/protocol/game/ServerboundPlayerActionPacket.java
+@@ -15,6 +15,7 @@ public class ServerboundPlayerActionPacket implements Packet<ServerGamePacketLis
+     private final Direction direction;
+     private final ServerboundPlayerActionPacket.Action action;
+     private final int sequence;
++    public final long receivedNanos = System.nanoTime(); // SkyHand - Mining time counted from the player's packets
+ 
+     public ServerboundPlayerActionPacket(final ServerboundPlayerActionPacket.Action action, final BlockPos pos, final Direction direction, final int sequence) {
+         this.action = action;
+diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
+index 4a36822c2983b4dfbffc496e18eeb8b1533235f0..cb2879ea6460d3466fa1d2d12f4e7d7b0f39fd24 100644
+--- a/net/minecraft/server/level/ServerPlayerGameMode.java
++++ b/net/minecraft/server/level/ServerPlayerGameMode.java
+@@ -55,6 +55,21 @@ public class ServerPlayerGameMode {
+     public boolean captureSentBlockEntities = false; // Paper - Send block entities after destroy prediction
+     public boolean capturedBlockEntity = false; // Paper - Send block entities after destroy prediction
+ 
++    // SkyHand start - Mining time counted from the player's packets
++    public long skyhand$actionNanos;
++    private long skyhand$destroyStartNanos;
++
++    /**
++     * The start and the end of a block mined while the server was stuck are read in the same tick: counted in server ticks, the
++     * block took no time, is refused and comes back in front of the player. The time between the two packets is the real one.
++     */
++    private int skyhand$ticksSpentDestroying() {
++        final int ticks = this.gameTicks - this.destroyProgressStart;
++        return org.bxteam.divinemc.config.DivineConfig.FixesCategory.mineDuringLag
++            ? (int) Math.max(ticks, (this.skyhand$actionNanos - this.skyhand$destroyStartNanos) / 50_000_000L) : ticks;
++    }
++    // SkyHand end - Mining time counted from the player's packets
++
+     public ServerPlayerGameMode(final ServerPlayer player) {
+         this.player = player;
+         this.level = player.level();
+@@ -246,6 +261,7 @@ public class ServerPlayerGameMode {
+                 }
+ 
+                 this.destroyProgressStart = this.gameTicks;
++                this.skyhand$destroyStartNanos = this.skyhand$actionNanos; // SkyHand - Mining time counted from the player's packets
+                 float progress = 1.0F;
+                 BlockState blockState = this.level.getBlockState(pos);
+                 if (event.useInteractedBlock() != org.bukkit.event.Event.Result.DENY && !blockState.isAir()) { // Paper
+@@ -300,7 +316,7 @@ public class ServerPlayerGameMode {
+                 this.destroyDirection = direction;
+             } else if (action == ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK) {
+                 if (pos.equals(this.destroyPos)) {
+-                    int ticksSpentDestroying = this.gameTicks - this.destroyProgressStart;
++                    int ticksSpentDestroying = this.skyhand$ticksSpentDestroying(); // SkyHand - Mining time counted from the player's packets
+                     BlockState state = this.level.getBlockState(pos);
+                     if (!state.isAir()) {
+                         float destroyProgress = state.getDestroyProgress(this.player, this.player.level(), pos) * (ticksSpentDestroying + 1);
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 82e29ab662f2aebeb85b2d41a4dcbb93298f5546..de9ab6f0f7c1a71edef1ddf2a1c9528fbf12f56d 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -2183,6 +2183,7 @@ public class ServerGamePacketListenerImpl
+                     this.player.gameMode.capturedBlockEntity = false;
+                     this.player.gameMode.captureSentBlockEntities = true;
+                     // Paper end - Send block entities after destroy prediction
++                    this.player.gameMode.skyhand$actionNanos = packet.receivedNanos; // SkyHand - Mining time counted from the player's packets
+                     this.player.gameMode.handleBlockBreakAction(pos, action, packet.getDirection(), this.player.level().getMaxY(), packet.getSequence());
+                     this.ackBlockChangesUpTo(packet.getSequence());
+                     // Paper start - Send block entities after destroy prediction

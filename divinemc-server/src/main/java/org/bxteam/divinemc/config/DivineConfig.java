@@ -1052,6 +1052,7 @@ public class DivineConfig {
         public static boolean alwaysAllowWeirdMovement = true;
         public static boolean acceptMissingTickEnd = true; // SkyHand - Accept a missing client tick end
         public static boolean ignoreClickOnOneself = true; // SkyHand - Ignore a click on oneself
+        public static boolean mineDuringLag = true; // SkyHand - Mining time counted from the player's packets
 
         // Miscellaneous fixes
         public static boolean forceMinecraftCommand = false;
@@ -1094,6 +1095,11 @@ public class DivineConfig {
                 "The game disconnects a player who clicks on himself. An ordinary client does it as soon as a plugin puts its camera on another entity:",
                 "the crosshair then starts inside the player's own character. The click is ignored instead.");
             // SkyHand end - Ignore a click on oneself
+            // SkyHand start - Mining time counted from the player's packets
+            mineDuringLag = getBoolean(ConfigCategory.FIXES.key("gameplay.mine-during-lag"), mineDuringLag,
+                "Blocks a player mines while the server is stuck stay broken, instead of coming back once it recovers.",
+                "The server then counts the time between the two packets of the player rather than its own ticks. Takes effect at once on /divinemc reload.");
+            // SkyHand end - Mining time counted from the player's packets
         }
 
         private static void miscFixes() {
@@ -1334,6 +1340,7 @@ public class DivineConfig {
         public static double farChunkUpdatesDistanceSquared = (double) FarChunkUpdates.MIN_BLOCK_DISTANCE * FarChunkUpdates.MIN_BLOCK_DISTANCE;
         public static int farChunkUpdatesInterval = 5;
         public static int farChunkUpdatesBorderInterval = 20;
+        public static int growthUpdatesInterval = 40; // SkyHand - Crop growth sent in groups
 
         // No chat reports
         public static boolean noChatReportsEnabled = false;
@@ -1534,6 +1541,13 @@ public class DivineConfig {
             farChunkUpdatesBorderInterval = Math.clamp(getInt(ConfigCategory.NETWORK.key("chunk-update-lod.border-interval"), farChunkUpdatesBorderInterval,
                 "Same for the outermost ring of chunks each player was sent, which clients never draw: its light at any distance,",
                 "its blocks beyond the distance above (1 = every tick, at most 100)."), 1, 100);
+            // SkyHand start - Crop growth sent in groups
+            growthUpdatesInterval = Math.clamp(getInt(ConfigCategory.NETWORK.key("growth-updates.interval"), growthUpdatesInterval,
+                "Ticks the new look of a crop that grew by itself (wheat, carrots, potatoes, beetroots, nether wart, stems, berries,",
+                "sugar cane) may wait for the others of its chunk, so they leave in one packet. In a field the client otherwise",
+                "rebuilds the mesh of each section several times per second. Bone meal, harvest and planting still show at once, and",
+                "the crop itself grows on time (1 = every tick, at most 100). Takes effect at once on /divinemc reload."), 1, 100);
+            // SkyHand end - Crop growth sent in groups
         }
 
         private static void noChatReports() {

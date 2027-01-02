@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 07:06:13 +0100
+Subject: [PATCH] SkyHand: Recipe changes sent once per tick
+
+
+diff --git a/net/minecraft/world/item/crafting/RecipeManager.java b/net/minecraft/world/item/crafting/RecipeManager.java
+index 953a8caa5f4907b7a8e7795de5f74a007b413b14..7735f587127a292439adaa05f48636cc43f76f90 100644
+--- a/net/minecraft/world/item/crafting/RecipeManager.java
++++ b/net/minecraft/world/item/crafting/RecipeManager.java
+@@ -69,14 +69,30 @@ public class RecipeManager implements RecipeAccess {
+     private FeatureFlagSet enabledFlags;
+ 
+     public void finalizeRecipeLoading() {
+-        this.learnableRecipes = this.recipes.values().stream().filter(r -> !r.value().isSpecial()).toList(); // Paper - refresh learnable recipes after runtime recipe changes
+-        if (this.enabledFlags != null) {
+-            this.finalizeRecipeLoading(this.enabledFlags);
+-
+-            net.minecraft.server.MinecraftServer.getServer().getPlayerList().reloadResources();
++        // SkyHand start - Recipe changes sent once per tick
++        // A plugin adding fifty recipes sorted them all and sent them to everyone fifty times, each time with every advancement
++        // (saved, read again and sent) and every tag, which a recipe never changes: 700 ms with 30 players.
++        this.skyhand$displaysStale = true;
++        if (this.skyhand$refreshPending) {
++            return;
+         }
++        this.skyhand$refreshPending = true;
++        final net.minecraft.server.MinecraftServer server = net.minecraft.server.MinecraftServer.getServer();
++        server.schedule(new net.minecraft.server.TickTask(server.getTickCount(), () -> {
++            this.skyhand$refreshPending = false;
++            this.skyhand$displaysStale = false;
++            this.learnableRecipes = this.recipes.values().stream().filter(r -> !r.value().isSpecial()).toList(); // Paper - refresh learnable recipes after runtime recipe changes
++            if (this.enabledFlags != null && server.getRecipeManager() == this) {
++                this.finalizeRecipeLoading(this.enabledFlags);
++                server.getPlayerList().reloadRecipes();
++            }
++        }));
+     }
+ 
++    private boolean skyhand$refreshPending;
++    private boolean skyhand$displaysStale;
++    // SkyHand end - Recipe changes sent once per tick
++
+     public void finalizeRecipeLoading(final FeatureFlagSet enabledFlags) {
+         this.enabledFlags = enabledFlags;
+         // CraftBukkit end
+@@ -193,6 +209,13 @@ public class RecipeManager implements RecipeAccess {
+     }
+ 
+     public void listDisplaysForRecipe(final ResourceKey<Recipe<?>> id, final Consumer<RecipeDisplayEntry> output) {
++        // SkyHand start - Recipe changes sent once per tick
++        // A plugin that adds a recipe and has a player discover it right away
++        if (this.skyhand$displaysStale && this.enabledFlags != null) {
++            this.skyhand$displaysStale = false;
++            this.finalizeRecipeLoading(this.enabledFlags);
++        }
++        // SkyHand end - Recipe changes sent once per tick
+         List<RecipeManager.ServerDisplayInfo> recipes = this.recipeToDisplay.get(id);
+         if (recipes != null) {
+             recipes.forEach(e -> output.accept(e.display));

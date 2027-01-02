@@ -139,6 +139,7 @@ public final class PluginOperations {
             for (final Path path : outside) {
                 jars.add(PluginJars.read(path));
             }
+            PreparedClasses.prepare(plan.probableJars(jars));
             return jars;
         }, Util.ioPool()).whenCompleteAsync((jars, error) -> {
             try {
@@ -153,6 +154,7 @@ public final class PluginOperations {
                 LOGGER.error("Plugin {} of {} failed", action.verb, target, throwable);
                 sender.sendMessage(text("The " + action.verb + " failed: " + describe(throwable) + " (see the console).", RED));
             } finally {
+                PreparedClasses.clear();
                 BUSY.set(false);
             }
         }, MinecraftServer.getServer());
@@ -240,6 +242,16 @@ public final class PluginOperations {
                 }
             }
             return outside;
+        }
+
+        /** The jars this plan will load, as far as their names tell. Only used to prepare their classes: execute() decides. */
+        private List<PluginJars.Jar> probableJars(final List<PluginJars.Jar> jars) {
+            if (this.action == Action.UNLOAD) {
+                return List.of();
+            }
+            return jars.stream().filter(jar -> jar.meta() != null && (this.action == Action.LOAD
+                ? jar.fileName().equalsIgnoreCase(this.target) || jar.fileName().equalsIgnoreCase(this.target + ".jar") || jar.meta().getName().equalsIgnoreCase(this.target)
+                : containsIgnoreCase(this.reload, jar.meta().getName()))).toList();
         }
 
         void execute(final CommandSender sender, final List<PluginJars.Jar> jars) throws Refusal {

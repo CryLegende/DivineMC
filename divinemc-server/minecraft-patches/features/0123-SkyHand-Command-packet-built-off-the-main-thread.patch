@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 07:06:13 +0100
+Subject: [PATCH] SkyHand: Command packet built off the main thread
+
+
+diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
+index ec4b67f6979451aa53cf51748445440ad2071a7b..2d6685a4b9579415fb07ea67c834f2b653b6f7e1 100644
+--- a/net/minecraft/commands/Commands.java
++++ b/net/minecraft/commands/Commands.java
+@@ -493,6 +493,7 @@ public class Commands {
+             return;
+         }
+         // SkyHand end - No command tree from a stopping server
++        final int tree = ++player.skyhand$commandTree; // SkyHand - Command packet built off the main thread
+         // Paper start - Perf: Async command map building
+         COMMAND_SENDING_POOL.execute(() -> {
+             // SkyHand start - Command tree built again when a plugin changes the commands meanwhile
+@@ -523,7 +524,19 @@ public class Commands {
+                 }
+                 } // Purpur - Skip events if there's no listeners
+ 
+-                player.connection.send(new net.minecraft.network.protocol.game.ClientboundCommandsPacket(usableCommandRoot, SuggestionBox.COMMAND_NODE_INSPECTOR));
++                // SkyHand start - Command packet built off the main thread
++                // Listing thousands of nodes took about 8 ms per player, for everyone at once when a plugin is reloaded. Only the
++                // latest tree is sent.
++                if (COMMAND_SENDING_POOL.isShutdown()) {
++                    return;
++                }
++                COMMAND_SENDING_POOL.execute(() -> {
++                    final net.minecraft.network.protocol.game.ClientboundCommandsPacket packet = new net.minecraft.network.protocol.game.ClientboundCommandsPacket(usableCommandRoot, SuggestionBox.COMMAND_NODE_INSPECTOR);
++                    if (tree == player.skyhand$commandTree) {
++                        player.connection.send(packet);
++                    }
++                });
++                // SkyHand end - Command packet built off the main thread
+             });
+         });
+         // Paper end - Perf: Async command map building
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 10da5250c1b124b70975539db100b3c633c95993..f9e6478cc4bdf579eaf1d37a63e0b41bc78cf763 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -239,6 +239,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     private static final boolean DEFAULT_SEEN_CREDITS = false;
+     private static final boolean DEFAULT_SPAWN_EXTRA_PARTICLES_ON_FALL = false;
+     public ServerGamePacketListenerImpl connection;
++    public volatile int skyhand$commandTree; // SkyHand - Command packet built off the main thread
+     private final MinecraftServer server;
+     public final ServerPlayerGameMode gameMode;
+     private final PlayerAdvancements advancements;
