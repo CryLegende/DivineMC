@@ -758,6 +758,10 @@ public class DivineConfig {
         public static boolean inventoryCriteriaIndex = true; // SkyHand - inventory change criteria indexed by item
         public static boolean linearStatsDecode = true; // SkyHand - linear stats decode
         public static boolean cheapBlockEntityCount = true; // SkyHand - cheap block entity count
+        public static boolean gradualChunkClosing = true; // SkyHand - Chunks closed a few at a time
+        public static long gradualChunkClosingNanos = 1_000_000L; // SkyHand - Chunks closed a few at a time
+        public static boolean spreadWorldSaves = true; // SkyHand - World saves spread out
+        public static boolean spreadPluginTasks = true; // SkyHand - Plugin tasks spread out
         public static boolean clockSpeedSync = true;
         public static int clockSpeedSyncOldClientResyncTicks = 4;
 
@@ -978,6 +982,25 @@ public class DivineConfig {
                 "the block entities of the world's ticking chunks directly, instead of copying the list of every chunk holder of the",
                 "world (ticking or not) first. Same count.");
             // SkyHand end - cheap block entity count
+
+            // SkyHand start - Chunks closed a few at a time
+            gradualChunkClosing = getBoolean(ConfigCategory.PERFORMANCE.key("spikes.gradual-chunk-closing.enabled"), gradualChunkClosing,
+                "A player who leaves or teleports lets go of a few hundred chunks at once. When enabled, they stop ticking at once but are",
+                "closed a few per tick, instead of all in the same tick with what every plugin does for each of them. Takes effect at once",
+                "on /divinemc reload.");
+            gradualChunkClosingNanos = (long) (Math.clamp(getDouble(ConfigCategory.PERFORMANCE.key("spikes.gradual-chunk-closing.max-milliseconds"), gradualChunkClosingNanos / 1_000_000D,
+                "Time given to it in each tick, per world. A share of the chunks waiting is closed in any case: none waits more than a few seconds."), 0.1D, 50D) * 1_000_000D);
+            // SkyHand end - Chunks closed a few at a time
+            // SkyHand start - World saves spread out
+            spreadWorldSaves = getBoolean(ConfigCategory.PERFORMANCE.key("spikes.spread-world-saves"), spreadWorldSaves,
+                "When enabled, each world writes its data at its own moment of the auto-save interval, instead of all of them in the same tick.");
+            // SkyHand end - World saves spread out
+            // SkyHand start - Plugin tasks spread out
+            spreadPluginTasks = getBoolean(ConfigCategory.PERFORMANCE.key("spikes.spread-plugin-tasks"), spreadPluginTasks,
+                "Plugins all start their repeating tasks in the same tick, when the server starts: those that run every second then all run",
+                "in the same tick, for good. When enabled, each plugin gets its own tick within the period. Only the tasks registered before the",
+                "first tick are concerned: their first run is on time, and the second one comes up to one period (at most 10 seconds) later.");
+            // SkyHand end - Plugin tasks spread out
 
             clockSpeedSync = getBoolean(ConfigCategory.PERFORMANCE.key("optimizations.clock-speed-sync.enabled"), clockSpeedSync,
                 "When enabled, players get the speed of the world clocks (purpur daylight-cycle-ticks) and their client runs them,",

@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 08:00:16 +0100
+Subject: [PATCH] SkyHand: Plugin tasks spread out
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/scheduler/CraftScheduler.java b/src/main/java/org/bukkit/craftbukkit/scheduler/CraftScheduler.java
+index a3e4065916f2aa2971f4e19f0702c7a052af2090..c878530d99d8cef85d6f1dc535f182667fb9ca27 100644
+--- a/src/main/java/org/bukkit/craftbukkit/scheduler/CraftScheduler.java
++++ b/src/main/java/org/bukkit/craftbukkit/scheduler/CraftScheduler.java
+@@ -98,6 +98,7 @@ public class CraftScheduler implements BukkitScheduler {
+      */
+     private volatile CraftTask currentTask = null;
+     // Paper start - Improved Async Task Scheduler
++    private final org.bxteam.divinemc.util.TaskSpread skyhand$taskSpread = new org.bxteam.divinemc.util.TaskSpread(); // SkyHand - Plugin tasks spread out
+     volatile int currentTick = -1;/*
+     private final Executor executor = Executors.newCachedThreadPool(new ThreadFactoryBuilder().setNameFormat("Craft Scheduler Thread - %d").build());
+     private CraftAsyncDebugger debugHead = new CraftAsyncDebugger(-1, null, null) {
+@@ -497,7 +498,10 @@ public class CraftScheduler implements BukkitScheduler {
+             }
+             final long period = task.getPeriod(); // State consistency
+             if (period > 0) {
+-                task.setNextRun(this.currentTick + period);
++                // SkyHand start - Plugin tasks spread out
++                task.setNextRun(this.currentTick + period + task.skyhand$shift);
++                task.skyhand$shift = 0L;
++                // SkyHand end - Plugin tasks spread out
+                 temp.add(task);
+             } else if (task.isSync()) {
+                 this.runners.remove(task.getTaskId());
+@@ -521,6 +525,11 @@ public class CraftScheduler implements BukkitScheduler {
+         }
+         // Paper end
+         task.setNextRun(this.currentTick + delay);
++        // SkyHand start - Plugin tasks spread out - all the plugins start in the same tick, before the first one
++        if (this.currentTick < 0 && task.getPeriod() > 0L && org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.spreadPluginTasks) {
++            task.skyhand$shift = this.skyhand$taskSpread.shift(task.getOwner().getName(), task.getPeriod());
++        }
++        // SkyHand end - Plugin tasks spread out
+         this.addTask(task);
+         return task;
+     }
+diff --git a/src/main/java/org/bukkit/craftbukkit/scheduler/CraftTask.java b/src/main/java/org/bukkit/craftbukkit/scheduler/CraftTask.java
+index 17680f112d0c7e7aee07e34477daa21ef2ddaa6f..8db1208fba03a49bd65690d64d9c8300ba010c61 100644
+--- a/src/main/java/org/bukkit/craftbukkit/scheduler/CraftTask.java
++++ b/src/main/java/org/bukkit/craftbukkit/scheduler/CraftTask.java
+@@ -24,6 +24,7 @@ public class CraftTask implements BukkitTask, Runnable { // Spigot
+      */
+     private volatile long period;
+     private long nextRun;
++    long skyhand$shift; // SkyHand - Plugin tasks spread out - ticks added once, between the first run and the second
+     public final Runnable rTask;
+     public final Consumer<BukkitTask> cTask;
+     private final Plugin plugin;

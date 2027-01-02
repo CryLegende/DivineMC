@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 08:00:15 +0100
+Subject: [PATCH] SkyHand: Paths of the creaking off the main thread
+
+
+diff --git a/net/minecraft/world/entity/monster/creaking/Creaking.java b/net/minecraft/world/entity/monster/creaking/Creaking.java
+index d417c2decde291cc923d48084bace136e9163045..5b06dda2f6f461567f24e3cbf8416c373a019e74 100644
+--- a/net/minecraft/world/entity/monster/creaking/Creaking.java
++++ b/net/minecraft/world/entity/monster/creaking/Creaking.java
+@@ -619,18 +619,34 @@ public class Creaking extends Monster {
+ 
+         @Override
+         protected PathFinder createPathFinder(final int maxVisitedNodes) {
+-            this.nodeEvaluator = Creaking.this.new HomeNodeEvaluator();
++            this.nodeEvaluator = new HomeNodeEvaluator(); // SkyHand - Paths of the creaking off the main thread
+             this.nodeEvaluator.setCanPassDoors(true);
++            // SkyHand start - Paths of the creaking off the main thread - as every other mob that walks
++            if (org.bxteam.divinemc.config.DivineConfig.AsyncCategory.asyncPathfinding) {
++                return new PathFinder(this.nodeEvaluator, maxVisitedNodes, SKYHAND$EVALUATORS);
++            }
++            // SkyHand end - Paths of the creaking off the main thread
+             return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
+         }
+     }
+ 
+-    private class HomeNodeEvaluator extends WalkNodeEvaluator {
++    // SkyHand start - Paths of the creaking off the main thread
++    private static final org.bxteam.divinemc.async.pathfinding.NodeEvaluatorGenerator SKYHAND$EVALUATORS = features -> {
++        final HomeNodeEvaluator evaluator = new HomeNodeEvaluator();
++        evaluator.setCanPassDoors(features.canPassDoors());
++        evaluator.setCanFloat(features.canFloat());
++        evaluator.setCanWalkOverFences(features.canWalkOverFences());
++        evaluator.setCanOpenDoors(features.canOpenDoors());
++        return evaluator;
++    };
++    // SkyHand end - Paths of the creaking off the main thread
++
++    private static class HomeNodeEvaluator extends WalkNodeEvaluator { // SkyHand - Paths of the creaking off the main thread - static: the home is that of the mob being moved
+         private static final int MAX_DISTANCE_TO_HOME_SQ = 1024;
+ 
+         @Override
+         public PathType getPathType(final PathfindingContext context, final int x, final int y, final int z) {
+-            BlockPos homePos = Creaking.this.getHomePos();
++            BlockPos homePos = this.mob instanceof Creaking creaking ? creaking.getHomePos() : null; // SkyHand - Paths of the creaking off the main thread
+             if (homePos == null) {
+                 return super.getPathType(context, x, y, z);
+             }

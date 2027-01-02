@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 08:00:15 +0100
+Subject: [PATCH] SkyHand: World saves spread out
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index a2dd933a6e3b3f2cab21858ad385f4d704fb31c0..98fcc22853f1b3c255cc84fbce73bc4b73d3cced 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -667,7 +667,21 @@ public final class ChunkHolderManager {
+         }
+     }
+ 
++    // SkyHand start - World saves spread out
++    /** Tickets written with the world (forced chunks, portals): without any, the save does not copy those of every loaded chunk. */
++    private final java.util.concurrent.atomic.AtomicInteger skyhand$persistentTickets = new java.util.concurrent.atomic.AtomicInteger();
++
++    public boolean skyhand$hasPersistentTickets() {
++        return this.skyhand$persistentTickets.get() != 0;
++    }
++    // SkyHand end - World saves spread out
++
+     private void addTicketCounter(final TicketType type, final long pos) {
++        // SkyHand start - World saves spread out
++        if (type.persist()) {
++            this.skyhand$persistentTickets.getAndIncrement();
++        }
++        // SkyHand end - World saves spread out
+         for (final long counterType : ((ChunkSystemTicketType<?>)(Object)type).moonrise$getCounterTypes()) {
+             this.ticketCounters.computeIfAbsent(counterType, (final long counterId) -> {
+                 return new ConcurrentChainedLong2LongHashTable();
+@@ -676,6 +690,11 @@ public final class ChunkHolderManager {
+     }
+ 
+     private void removeTicketCounter(final TicketType type, final long pos) {
++        // SkyHand start - World saves spread out
++        if (type.persist()) {
++            this.skyhand$persistentTickets.getAndDecrement();
++        }
++        // SkyHand end - World saves spread out
+         for (final long counterType : ((ChunkSystemTicketType<?>)(Object)type).moonrise$getCounterTypes()) {
+             this.ticketCounters.get(counterType).decFrom(pos, 1L, 0L);
+         }
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index f22ffe9852fb856cc75071e782c23578b3376c08..f6c14fae684de388ad107c74f94a5caae6d636d7 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1686,11 +1686,18 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             if (fullSave) {
+                 this.saveGlobalData(false);
+             }
++            // SkyHand start - World saves spread out - each world at its own moment of the interval, instead of all in the same tick
++            final int levels = this.levels.size();
++            int index = 0;
+             for (final ServerLevel level : this.getAllLevels()) {
++                ++index;
+                 if (level.paperConfig().chunks.autoSaveInterval > 0) {
+-                    level.saveIncrementally(fullSave);
++                    final int shift = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.spreadWorldSaves && this.autosavePeriod > 0
++                        ? (int) ((long) this.autosavePeriod * index / (levels + 1)) : 0;
++                    level.saveIncrementally(this.autosavePeriod > 0 && this.tickCount % this.autosavePeriod == shift);
+                 }
+             }
++            // SkyHand end - World saves spread out
+         } finally {
+             this.isSaving = false;
+         }
+diff --git a/net/minecraft/world/level/TicketStorage.java b/net/minecraft/world/level/TicketStorage.java
+index d966a073ba74ff881941aba79d23d8135bac119b..1fae74fbe0b3f24eb59a1d7cc88a7985a455656d 100644
+--- a/net/minecraft/world/level/TicketStorage.java
++++ b/net/minecraft/world/level/TicketStorage.java
+@@ -84,6 +84,12 @@ public class TicketStorage extends SavedData implements ca.spottedleaf.moonrise.
+ 
+     private List<Pair<ChunkPos, Ticket>> packTickets() {
+         List<Pair<ChunkPos, Ticket>> tickets = new ArrayList<>();
++        // SkyHand start - World saves spread out
++        if (this.deactivatedTickets.isEmpty() && !((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.chunkMap.level)
++            .moonrise$getChunkTaskScheduler().chunkHolderManager.skyhand$hasPersistentTickets()) {
++            return tickets;
++        }
++        // SkyHand end - World saves spread out
+         this.forEachTicket((pos, ticket) -> {
+             if (ticket.getType().persist()) {
+                 tickets.add(new Pair<>(pos, ticket));

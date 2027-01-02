@@ -11,7 +11,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayDeque;
 
 public final class NodeEvaluatorCache {
-    private static final Int2ObjectOpenHashMap<ArrayDeque<NodeEvaluator>> threadLocalNodeEvaluators = new Int2ObjectOpenHashMap<>();
+    // SkyHand - per generator: two kinds of navigation with the same features do not share their evaluators (the creaking stays near its heart)
+    private static final java.util.Map<NodeEvaluatorGenerator, Int2ObjectOpenHashMap<ArrayDeque<NodeEvaluator>>> nodeEvaluators = new java.util.IdentityHashMap<>();
     private static final Object2ObjectOpenHashMap<NodeEvaluator, NodeEvaluatorGenerator> nodeEvaluatorToGenerator = new Object2ObjectOpenHashMap<>();
     public static final ThreadLocal<BinaryHeap> HEAP_LOCAL = ThreadLocal.withInitial(BinaryHeap::new);
     public static final ThreadLocal<Node[]> NEIGHBORS_LOCAL = ThreadLocal.withInitial(() -> new Node[32]);
@@ -22,7 +23,7 @@ public final class NodeEvaluatorCache {
 
     public static synchronized @NotNull NodeEvaluator takeNodeEvaluator(@NotNull NodeEvaluatorGenerator generator, @NotNull NodeEvaluator localNodeEvaluator) {
         final int nodeEvaluatorFeatures = NodeEvaluatorFeatures.fromNodeEvaluator(localNodeEvaluator);
-        NodeEvaluator nodeEvaluator = threadLocalNodeEvaluators.computeIfAbsent(nodeEvaluatorFeatures, key -> new ArrayDeque<>()).poll();
+        NodeEvaluator nodeEvaluator = idle(generator, nodeEvaluatorFeatures).poll();
 
         if (nodeEvaluator == null) {
             nodeEvaluator = generator.generate(NodeEvaluatorFeatures.unpack(nodeEvaluatorFeatures));
@@ -38,7 +39,12 @@ public final class NodeEvaluatorCache {
         Validate.notNull(generator, "NodeEvaluator already returned");
 
         final int nodeEvaluatorFeatures = NodeEvaluatorFeatures.fromNodeEvaluator(nodeEvaluator);
-        threadLocalNodeEvaluators.computeIfAbsent(nodeEvaluatorFeatures, key -> new ArrayDeque<>()).offer(nodeEvaluator);
+        idle(generator, nodeEvaluatorFeatures).offer(nodeEvaluator);
+    }
+
+    private static ArrayDeque<NodeEvaluator> idle(final NodeEvaluatorGenerator generator, final int nodeEvaluatorFeatures) {
+        return nodeEvaluators.computeIfAbsent(generator, key -> new Int2ObjectOpenHashMap<>())
+            .computeIfAbsent(nodeEvaluatorFeatures, key -> new ArrayDeque<>());
     }
 
     public static synchronized void removeNodeEvaluator(@NotNull final NodeEvaluator nodeEvaluator) {

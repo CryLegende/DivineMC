@@ -1,0 +1,166 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cry_Legende <vaval1003@gmail.com>
+Date: Sat, 2 Jan 2027 08:00:15 +0100
+Subject: [PATCH] SkyHand: Chunks closed a few at a time
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+index a7fa8b787a3082c30966d79832992c93e440e807..a2dd933a6e3b3f2cab21858ad385f4d704fb31c0 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -90,6 +90,7 @@ public final class ChunkHolderManager {
+     public static class LevelHolderData {
+         private final java.util.concurrent.ConcurrentLinkedDeque<NewChunkHolder> pendingFullLoadUpdate = new java.util.concurrent.ConcurrentLinkedDeque<>();
+         private final MultiThreadedQueue<NewChunkHolder> offThreadPendingFullLoadUpdate = new MultiThreadedQueue<>();
++        private final java.util.ArrayDeque<NewChunkHolder> skyhand$toClose = new java.util.ArrayDeque<>(); // SkyHand - Chunks closed a few at a time - only with the full update lock
+         private final ObjectRBTreeSet<NewChunkHolder> autoSaveQueue = new ObjectRBTreeSet<>((final NewChunkHolder c1, final NewChunkHolder c2) -> {
+             if (c1 == c2) {
+                 return 0;
+@@ -859,6 +860,7 @@ public final class ChunkHolderManager {
+         // SkyHand start - Less waste per tick
+         if (this.currentTick % SKYHAND$EXPIRE_TICKS != 0L) {
+             this.processTicketUpdates();
++            this.skyhand$closeSomeChunks(); // SkyHand - Chunks closed a few at a time
+             return;
+         }
+         // SkyHand end - Less waste per tick
+@@ -959,6 +961,7 @@ public final class ChunkHolderManager {
+         }
+ 
+         this.processTicketUpdates();
++        this.skyhand$closeSomeChunks(); // SkyHand - Chunks closed a few at a time
+     }
+ 
+     public NewChunkHolder getChunkHolder(final int chunkX, final int chunkZ) {
+@@ -1646,10 +1649,14 @@ public final class ChunkHolderManager {
+         }
+ 
+         final List<NewChunkHolder> changedFullStatus = new ArrayList<>();
++        // SkyHand start - Chunks closed a few at a time
++        final java.util.Queue<NewChunkHolder> closeLater = org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.gradualChunkClosing
++            ? this.getData().skyhand$toClose : null;
++        // SkyHand end - Chunks closed a few at a time
+ 
+         NewChunkHolder holder;
+         while ((holder = pendingFullLoadUpdate.poll()) != null) {
+-            ret |= holder.handleFullStatusChange(changedFullStatus);
++            ret |= holder.handleFullStatusChange(changedFullStatus, closeLater); // SkyHand - Chunks closed a few at a time
+ 
+             if (!changedFullStatus.isEmpty()) {
+                 for (int i = 0, len = changedFullStatus.size(); i < len; ++i) {
+@@ -1662,6 +1669,45 @@ public final class ChunkHolderManager {
+         return ret;
+     }
+ 
++    // SkyHand start - Chunks closed a few at a time
++    // A player who leaves or teleports lets go of his few hundred chunks in the same tick. Closing one is where every plugin
++    // writes down what it keeps about it (ChunkUnloadEvent, EntitiesUnloadEvent): all of them, for all these chunks, in one tick.
++    // The chunks stop ticking at once, as before. Only the last step, from loaded to closed, takes its turn here: the chunk stays
++    // loaded for a few ticks more, and is simply kept if somebody comes back.
++    /** Once per tick, on the level's thread. */
++    private void skyhand$closeSomeChunks() {
++        final java.util.ArrayDeque<NewChunkHolder> toClose = this.getData().skyhand$toClose;
++        if (!this.fullUpdateLock.tryLock()) {
++            return;
++        }
++        try {
++            if (toClose.isEmpty()) {
++                return;
++            }
++            final org.bxteam.divinemc.chunk.ChunkClosingPace pace = new org.bxteam.divinemc.chunk.ChunkClosingPace(toClose.size(),
++                org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.gradualChunkClosing
++                    ? org.bxteam.divinemc.config.DivineConfig.PerformanceCategory.gradualChunkClosingNanos : Long.MAX_VALUE);
++            final long start = System.nanoTime();
++            final List<NewChunkHolder> changedFullStatus = new ArrayList<>();
++            int closed = 0;
++            NewChunkHolder holder;
++            while (pace.another(closed, System.nanoTime() - start) && (holder = toClose.poll()) != null) {
++                holder.skyhand$waitsToClose = false;
++                if (holder.handleFullStatusChange(changedFullStatus, null)) {
++                    ++closed;
++                }
++                if (!changedFullStatus.isEmpty()) {
++                    this.getData().pendingFullLoadUpdate.addAll(changedFullStatus);
++                    changedFullStatus.clear();
++                }
++            }
++        } finally {
++            this.fullUpdateLock.unlock();
++        }
++        this.processPendingFullUpdate();
++    }
++    // SkyHand end - Chunks closed a few at a time
++
+     public CompletableFuture<?> addTicketAndLoadWithRadius(final TicketType ticketType, final ChunkPos chunkPos, final int radius,
+                                                            final ChunkStatus status, final Priority priority) {
+         final CompletableFuture<?> future = new CompletableFuture<>();
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
+index a0e26ebe03b133168be44c541f3f1bb77a37af53..c6dfa2eb2c6dabba543937747f25e078ec906d55 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
+@@ -732,6 +732,13 @@ public final class NewChunkHolder {
+             return "fullchunkstatus";
+         }
+ 
++        // SkyHand start - Chunks closed a few at a time
++        // a chunk around that waits for its turn to close still has to tell this one
++        if (this.fullNeighbourChunksLoadedBitset != 0L) {
++            return "neighbours_closing";
++        }
++        // SkyHand end - Chunks closed a few at a time
++
+         // are we currently generating anything, or have requested generation?
+         if (this.generationTask != null) {
+             return "generating";
+@@ -1198,6 +1205,11 @@ public final class NewChunkHolder {
+                         if (holder.setNeighbourFullUnloaded(-dx, -dz)) { // DivineMC - Optimize Moonrise
+                             changedFullStatus.add(holder);
+                         }
++                        // SkyHand start - Chunks closed a few at a time
++                        if (holder != this && holder.fullNeighbourChunksLoadedBitset == 0L) {
++                            holder.checkUnload();
++                        }
++                        // SkyHand end - Chunks closed a few at a time
+                     }
+                 }
+             }
+@@ -1211,6 +1223,7 @@ public final class NewChunkHolder {
+     }
+ 
+     private boolean processingFullStatus = false;
++    boolean skyhand$waitsToClose; // SkyHand - Chunks closed a few at a time - only with the full update lock
+ 
+     private void updateCurrentState(final FullChunkStatus to) {
+         this.currentFullChunkStatus = to;
+@@ -1231,6 +1244,15 @@ public final class NewChunkHolder {
+ 
+     // only to be called on the main thread, no locks need to be held
+     public boolean handleFullStatusChange(final List<NewChunkHolder> changedFullStatus) {
++        // SkyHand start - Chunks closed a few at a time
++        return this.handleFullStatusChange(changedFullStatus, null);
++    }
++
++    /**
++     * @param closeLater takes the chunk once it no longer ticks and only has to be closed, instead of closing it now: null to close it
++     */
++    boolean handleFullStatusChange(final List<NewChunkHolder> changedFullStatus, final java.util.Queue<NewChunkHolder> closeLater) {
++        // SkyHand end - Chunks closed a few at a time
+         TickThread.ensureTickThread(this.world, this.chunkX, this.chunkZ, "Cannot update full status thread off-main");
+ 
+         boolean ret = false;
+@@ -1322,6 +1344,15 @@ public final class NewChunkHolder {
+                     }
+ 
+                     if (current.isOrAfter(FullChunkStatus.FULL) && !pending.isOrAfter(FullChunkStatus.FULL)) {
++                        // SkyHand start - Chunks closed a few at a time
++                        if (closeLater != null) {
++                            if (!this.skyhand$waitsToClose) {
++                                this.skyhand$waitsToClose = true;
++                                closeLater.add(this);
++                            }
++                            return ret;
++                        }
++                        // SkyHand end - Chunks closed a few at a time
+                         PlatformHooks.get().onFullChunkStatusChange(chunk, FullChunkStatus.FULL, FullChunkStatus.INACCESSIBLE);
+                         this.onFullChunkLoadChange(false, changedFullStatus);
+                         this.changeEntityChunkStatus(FullChunkStatus.INACCESSIBLE);
